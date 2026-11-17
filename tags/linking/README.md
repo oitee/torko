@@ -43,4 +43,4 @@ The script never writes a link into `tags.aliases`.
 
 A normal run writes a review file into `results/`: a Markdown file to read, and a TSV file with an empty `review` column. Write `right`, `wrong`, or `missed` in that column.
 
-Git does not track the run outputs in `results/`. The only exception is a review file that holds manual marks.
+Git does not track the run outputs in `results/`.

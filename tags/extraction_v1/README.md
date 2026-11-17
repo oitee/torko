@@ -35,7 +35,6 @@ python3 scripts/extract_entities.py --term 18 --all --workers 8
 | Path | Holds |
 |---|---|
 | `prompts/extract_v<N>.md` | The instructions that the model reads. One file for each version. |
-| `results/*.jsonl` | Records of the first test runs, before the database storage. |
 | `results/<year or term>_seed<seed>_<model>_<date>.md` | A review file for a sample run. One section per speech, with an empty `review:` line. The script never overwrites a file and adds `_2`, `_3` to a repeated name. |
 
 To review a sample, write `ok` after each `review:` line, or write what is wrong.

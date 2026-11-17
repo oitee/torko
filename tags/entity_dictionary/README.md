@@ -10,10 +10,9 @@ Input: the table `speech_items` (items with `list = 'other'` and `mention_found 
 source .venv/bin/activate
 set -a && source .env && set +a
 python3 scripts/build_entity_dictionary.py
-python3 scripts/entity_lookup_gate.py
 ```
 
-The build script writes the CSV file. The gate script writes `results/gate_report.md`. Nobody edits the CSV file by hand. To change the dictionary, change the script or `data/exclude.tsv` and build again.
+The build script writes the CSV file. Nobody edits the CSV file by hand. To change the dictionary, change the script or `data/exclude.tsv` and build again.
 
 ## Files
 
@@ -22,7 +21,6 @@ The build script writes the CSV file. The gate script writes `results/gate_repor
 | `data/exclude.tsv` | Names and mentions that the build drops. A person edits it. |
 | `results/entity_dictionary.csv` | The dictionary. One row for each entity name, largest speech count first. |
 | `results/entity_dictionary_meta.json` | The number of source speeches. The lookup reads it. |
-| `results/gate_report.md` | The report of the gate script. |
 
 The file `data/exclude.tsv` is tracked and has the columns `kind`, `value`, and `reason`, with a tab between them. A `name` row drops every item whose name has the same spelling key as the value. A `mention` row drops every item that has this mention, whatever its name. Add a row, then build again.
 
