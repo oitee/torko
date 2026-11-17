@@ -12,10 +12,10 @@ from pathlib import Path
 
 from scripts.subject_pair_ask import DEFAULT_LLM, PROMPTS, batches, llm_batches, read_done
 
-LABEL_PROMPT = "label_v1.md"
+LABEL_PROMPT = "label_v2.md"
 BATCH_SUBJECTS = 40
 SHOW_NAMES = 15
-MAX_LABEL = 80   # the prompt asks for 60 characters at most. A label up to 80 is accepted. A longer one is asked again.
+MAX_LABEL = 150  # the prompt asks for 60 characters, but an official law name can be longer (128 is known). Longer: asked again.
 LABEL_SCHEMA = {"type": "object", "required": ["labels"], "properties": {"labels": {"type": "array", "items": {
     "type": "object", "required": ["subject", "label"],
     "properties": {"subject": {"type": "string"}, "label": {"type": "string"}}}}}}
@@ -52,17 +52,24 @@ def check_labels(answers: list[dict], ids: list[str]) -> tuple[list[dict], list[
     return rows, problems
 
 
-def ask_labels(subjects: list[tuple[str, str]], out: Path, model: str = DEFAULT_LLM, workers: int = 4,
+def ask_labels(subjects: list[tuple[str, str, str]], out: Path, model: str = DEFAULT_LLM, workers: int = 4,
                tries: int = 3, thinking: str | None = None) -> int:
-    """Ask a label for each subject (subject ID, name line) that has no line in `out`. Append each checked label to
-    `out`. Print the model and the token counts. Return the count of subjects with no label."""
+    """Ask a label for each subject (subject ID, name line, subject key) that has no line in `out` for the same key.
+    Append each checked label, with its subject key, to `out`. Print the model and the token counts.
+    Return the count of subjects with no label."""
     done = read_done(out, "subject")
-    todo = [s for s in subjects if s[0] not in done]
+    todo = [s for s in subjects if done.get(s[0], {}).get("subject_key") != s[2]]
+    key_of = {s[0]: s[2] for s in todo}
+
+    def check(answers, batch):
+        rows, problems = check_labels(answers, [s[0] for s in batch])
+        return [dict(r, subject_key=key_of.get(r["subject"])) for r in rows], problems
+
     prompt_text = (PROMPTS / LABEL_PROMPT).read_text(encoding="utf-8")
     failed_batches, tokens = llm_batches(
         batches(todo, BATCH_SUBJECTS), out, model, prompt_text, LABEL_SCHEMA, "labels",
         lambda batch: "\n".join(subject_block(*s) for s in batch),
-        lambda answers, batch: check_labels(answers, [s[0] for s in batch]),
+        check,
         {"model": model, "prompt": LABEL_PROMPT.rsplit(".", 1)[0]}, workers, tries, thinking)
     failed = [(s[0], problems) for batch, problems in failed_batches for s in batch]
     for sid, problems in failed[:10]:

@@ -77,7 +77,19 @@ python3 scripts/subject_join.py ask-chains --cache <units.pkl> --run 2026-12 --d
 python3 scripts/subject_join.py ask-chains --cache <units.pkl> --run 2026-12
 ```
 
-`label-jobs` writes task files for one more LLM step: a clean label for each subject.
+### Labels
+
+Each subject with 2 or more names gets a short label, the title of its page. Example: the names "Sugarcane farmers' dues (10); Sugarcane farmers' arrears (7)" get the label "Sugarcane farmers' arrears". `ask-labels` asks the LLM with the prompt `prompts/label_v2.md` for each subject of `results/subjects_v1.tsv` with no stored label for its exact set of names. One call holds up to 40 subjects. The code checks each label: one label for each subject, not empty, at most 150 characters, and no tab or line break. The prompt asks for 60 characters at most, but the official name of a law can be longer. The labels go into the table `subject_labels`. When one set of names has two or more labels, the newest label wins. `final` takes the stored label of each subject, or the name with the most speeches when no label exists.
+
+```bash
+python3 scripts/subject_join.py subjects --cache <units.pkl>
+python3 scripts/subject_join.py ask-labels --run 2026-12 --dry-run
+python3 scripts/subject_join.py ask-labels --run 2026-12
+python3 scripts/subject_join.py final
+python3 scripts/subject_join.py recheck-labels --run labels_check --sample 30 --seed 1   # old and new labels side by side
+```
+
+Until 17 November 2026, the labels were in `data/subject_labels_v1.tsv`, and an LLM in a separate tool wrote them from task files. A one-time script copied the file into the table. Those rows have the prompt version `job_folder`.
 
 ## Parent tags
 

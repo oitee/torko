@@ -6,7 +6,8 @@ Candidate pairs: for each unit, its 5 nearest units by centre, when the cosine d
 
 The answers of the join step and the chain step are in the table subject_pair_answers (db/init/12-subject-answers.sql,
 scripts/subject_answers.py). Each answer is keyed by the entity name IDs of the two units, so a later run of
-`candidates` keeps the answers. When two answers of one pair disagree, `different` wins.
+`candidates` keeps the answers. When two answers of one pair disagree, `different` wins. The labels of the subjects are
+in the table subject_labels (db/init/13-subject-labels.sql). The newest label of a set of names wins.
 
 Subcommands:
   candidates  Build the units and the candidate pairs. Write results/join_candidates_v1.tsv and a cache file.
@@ -19,36 +20,35 @@ Subcommands:
               with the labelled name pairs of tags/subject_groups/eval/.
   subjects    Join the units of every `same` answer of the join step, but never across a pair with a `different`
               answer. Write results/subjects_v1.tsv with one row per subject.
-  label-jobs  Write batch files for an LLM that writes a clean label for each subject with 2 or more names. A subject
-              whose exact set of names has a stored label gets no job. The job subjects go to
-              results/label_subjects_v1.tsv.
+  ask-labels  Ask the LLM for a short label of each subject of results/subjects_v1.tsv with 2 or more names and no
+              stored label for its exact set of names (prompt prompts/label_v2.md), check each label, and store
+              the labels in the table subject_labels. The same options as `ask`. Run it after `subjects`.
   ask-chains  The chain guard. The `same` joins can connect units in a chain: A joins B, and B joins C. Ask the LLM
               about each pair inside a chain of 3 or more units that no answer judged directly (prompt
               prompts/chain_v2.md), and store the answers with the question `chain`. A `different` answer blocks the
               join in `subjects`. The same options as `ask`. Run it after `ask`.
-  labels-ingest  Read the LLM labels. Write data/subject_labels_v1.tsv, keyed by the entity name IDs of each subject.
-              --folder holds the label answers for the subjects of results/label_subjects_v1.tsv. --relabels holds a
-              TSV (subject_id, label) for subjects of results/subjects_v1.tsv. A stored label stays, unless a new
-              label replaces it for the same set of names.
   final       Write results/subjects_final_v1.tsv: one row per subject with its label, parent tag, names, and speech IDs.
+              The label is the newest stored label of the exact set of names, else the name with the most speeches.
   compare     Score approach A (each limit t) and approach C on the labelled candidate pairs of
               tags/subject_groups/eval/ (join_labels_A.tsv, join_labels_B.tsv). Gold = pairs where both labels agree.
               Each gold pair counts for the candidate pairs of its distance band of 0.02.
   recheck-labels  Ask the LLM again for the label of a sample of subjects with a stored label (prompt
-              prompts/label_v1.md), and print the old and the new label side by side, for a person to read.
+              prompts/label_v2.md), and print the old and the new label side by side, for a person to read.
               --run NAME, --sample N (at the first call), --seed, --dry-run.
   recheck     Ask a model again about a sample of stored answers (--question join or chain), and compare. --run NAME names the run folder
               runs/NAME/. The first call draws the sample (--sample N, half `same` and half `different`) into
               runs/NAME/pairs.tsv. Each later call asks the same pairs. --judge llm or --judge decision chooses the
               model. --dry-run prints the counts and calls no model. The command never changes a stored answer.
-`ask`, `ask-chains`, `recheck`, and `label-jobs` call or prepare a model call. Only `ask` and `ask-chains` write to the
-database.
+`ask`, `ask-chains`, `ask-labels`, `recheck`, and `recheck-labels` call a model. Only `ask`, `ask-chains`, and
+`ask-labels` write to the database.
 
     source .venv/bin/activate && set -a && source .env && set +a
     python3 scripts/subject_join.py candidates --cache /tmp/units.pkl
     python3 scripts/subject_join.py ask --cache /tmp/units.pkl --run 2026-12 --dry-run
     python3 scripts/subject_join.py ask --cache /tmp/units.pkl --run 2026-12 --sample 50
     python3 scripts/subject_join.py ask-chains --cache /tmp/units.pkl --run 2026-12 --dry-run
+    python3 scripts/subject_join.py subjects --cache /tmp/units.pkl
+    python3 scripts/subject_join.py ask-labels --run 2026-12 --dry-run
     python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --sample 50 --judge llm --dry-run
 """
 from __future__ import annotations
@@ -359,77 +359,76 @@ def subjects(args) -> None:
     print(f"subjects {len(rows)}, with 2+ names {sum(r['n_names'] >= 2 for r in rows)}, joined {sum(r['n_units'] > 1 for r in rows)}")
 
 
-LABEL_SUBJECTS = RESULTS / "label_subjects_v1.tsv"
-
-
 def read_labels() -> dict:
-    """The stored labels: name key -> (label, source). Missing file: no labels."""
-    if not LABELS.exists():
-        return {}
-    return {r["name_ids"]: (r["label"], r["source"]) for r in csv.DictReader(LABELS.open(), delimiter="\t")}
-
-
-def label_jobs(args) -> None:
-    """A subject whose exact set of names has a stored label gets no job. The subject IDs of the jobs go to
-    results/label_subjects_v1.tsv, so that labels-ingest reads them even after a later rebuild of the subjects."""
-    known = read_labels()
-    rows = [r for r in csv.DictReader((RESULTS / "subjects_v1.tsv").open(), delimiter="\t") if int(r["n_names"]) >= 2]
-    before = len(rows)
-    rows = [r for r in rows if name_key(r["name_ids"]) not in known]
-    print(f"{before - len(rows)} of {before} subjects have a stored label and get no job")
-    with LABEL_SUBJECTS.open("w", newline="") as f:
-        w = csv.writer(f, delimiter="\t")
-        w.writerow(["subject_id", "name_ids"])
-        w.writerows((r["subject_id"], name_key(r["name_ids"])) for r in rows)
-    random.Random(9).shuffle(rows)
-    blocks = []
-    for r in rows:
-        names = r["names"].split(" | ")
-        shown = "; ".join(names[:15]) + (f"; (+{len(names) - 15} more names)" if len(names) > 15 else "")
-        blocks.append((r["subject_id"], f"Names: {shown}"))
-    print(f"{write_jobs(args.folder, blocks, 'SUBJECT', 12000)} job files for {len(blocks)} subjects")
-
-
-LABELS = RESULTS.parent / "data" / "subject_labels_v1.tsv"
+    """The stored labels: subject key -> (label, source) of the newest row of the table subject_labels."""
+    from db import get_engine
+    from scripts.subject_answers import latest_labels, read_label_rows
+    with get_engine().connect() as conn:
+        return latest_labels(read_label_rows(conn))
 
 
 def name_key(name_ids: str) -> str:
     return " ".join(sorted(name_ids.split(), key=int))
 
 
-def merge_labels(new: dict, old: dict) -> tuple[dict, int]:
-    """The new labels, and each old label whose name key has no new label. Returns (labels, old labels kept)."""
-    kept = {k: v for k, v in old.items() if k not in new}
-    return {**kept, **new}, len(kept)
+def label_todo(subject_rows: list[dict], labels: dict, show: int = 15) -> list[tuple[str, str, str]]:
+    """(ID, name line, subject key) for each subject of results/subjects_v1.tsv with 2 or more names and no stored
+    label for its exact set of names. The ID is S and the smallest name ID of the subject: a name is in one subject
+    only, so the ID stays the same when the subjects are built again."""
+    out = []
+    for r in subject_rows:
+        if int(r["n_names"]) < 2:
+            continue
+        key = name_key(r["name_ids"])
+        if key in labels:
+            continue
+        names = r["names"].split(" | ")
+        shown = "; ".join(names[:show]) + (f"; (+{len(names) - show} more names)" if len(names) > show else "")
+        out.append((f"S{key.split()[0]}", shown, key))
+    return out
 
 
-def labels_ingest(args) -> None:
-    before = {r["subject_id"]: r["name_ids"] for r in csv.DictReader(LABEL_SUBJECTS.open(), delimiter="\t")}
-    after = {r["subject_id"]: name_key(r["name_ids"])
-             for r in csv.DictReader((RESULTS / "subjects_v1.tsv").open(), delimiter="\t")}
-    rows = {}
-    for p in sorted((args.folder / "out").glob("j*.out.jsonl")):
-        for line in p.read_text(encoding="utf-8").splitlines():
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            sid, label = obj.get("subject"), (obj.get("label") or "").strip()
-            if sid in before and label:
-                rows[before[sid]] = (label, "llm")
-    n_llm = len(rows)
-    if args.relabels:
-        for r in csv.DictReader(args.relabels.open(), delimiter="\t"):
-            if r["subject_id"] in after and r["label"].strip():
-                rows[after[r["subject_id"]]] = (r["label"].strip(), "llm_relabel")
-    n_new = len(rows)
-    rows, kept = merge_labels(rows, read_labels())
-    with LABELS.open("w", newline="") as f:
-        w = csv.writer(f, delimiter="\t")
-        w.writerow(["name_ids", "label", "source"])
-        for k, (label, src) in sorted(rows.items()):
-            w.writerow([k, label, src])
-    print(f"labels {len(rows)}: label run {n_llm}, relabels {n_new - n_llm}, older labels kept {kept}")
+def ask_labels(args) -> None:
+    """Ask the LLM for the label of each subject with 2 or more names and no stored label, and store the labels."""
+    from scripts.subject_label_ask import BATCH_SUBJECTS, LABEL_PROMPT, ask_labels as ask_llm_labels
+    from scripts.subject_pair_ask import DEFAULT_LLM, PROMPTS, read_done
+    rows = list(csv.DictReader((RESULTS / "subjects_v1.tsv").open(), delimiter="\t"))
+    todo = label_todo(rows, read_labels())
+    print(f"ask-labels: {len(rows)} subjects, {sum(int(r['n_names']) >= 2 for r in rows)} with 2 or more names, "
+          f"{len(todo)} with no stored label")
+    if args.sample:
+        todo = todo[:args.sample]
+    out = RUNS / args.run / "answers_labels.jsonl"
+    asked = read_done(out, "subject")
+    left = [s for s in todo if asked.get(s[0], {}).get("subject_key") != s[2]]
+    calls = -(-len(left) // BATCH_SUBJECTS)
+    chars = sum(len(s[1]) for s in left) + calls * len((PROMPTS / LABEL_PROMPT).read_text(encoding="utf-8"))
+    print(f"{len(left)} subjects not asked in this run, prompt {LABEL_PROMPT}, {calls} calls, about "
+          f"{chars // 4:,} input tokens")
+    if args.dry_run:
+        return
+    if len(left) > args.max_pairs:
+        raise SystemExit(f"{len(left)} subjects is more than --max-pairs {args.max_pairs}. Check the cost, then run "
+                         f"again with a higher --max-pairs, or with --sample N.")
+    model = args.model or DEFAULT_LLM
+    failed = ask_llm_labels(left, out, model, args.workers, args.tries, args.thinking) if left else 0
+    store_labels([s[2] for s in todo], read_done(out, "subject"), model)
+    if failed:
+        sys.exit(1)
+
+
+def store_labels(keys: list[str], answers: dict, model: str) -> None:
+    """Store each answer whose subject key is one of `keys`: the subjects that still need a label."""
+    from db import get_engine
+    from llm import model_id
+    from scripts.subject_answers import add_labels
+    from scripts.subject_label_ask import LABEL_PROMPT
+    wanted = set(keys)
+    rows = [{"subject_key": a["subject_key"], "label": a["label"], "source": "llm"}
+            for a in answers.values() if a.get("subject_key") in wanted]
+    with get_engine().begin() as conn:
+        added = add_labels(conn, rows, LABEL_PROMPT.rsplit(".", 1)[0], model_id(conn, model))
+    print(f"stored: {added} new rows in subject_labels, from {len(rows)} labels of this run")
 
 
 def choose_final_label(key: str, n_names: int, label_auto: str, labels: dict) -> tuple[str, str]:
@@ -724,7 +723,7 @@ def recheck(args) -> None:
 def recheck_labels(args) -> None:
     """Ask the LLM again for the label of a sample of subjects with a stored label, and print both labels side by
     side. A label is free text, so a person reads the pairs. It writes only into its run folder."""
-    from scripts.subject_label_ask import SHOW_NAMES as LABEL_NAMES, ask_labels
+    from scripts.subject_label_ask import SHOW_NAMES as LABEL_NAMES, ask_labels as ask_llm_labels
     from scripts.subject_pair_ask import DEFAULT_LLM, read_done
     run = RUNS / args.run
     path = run / "label_subjects.tsv"
@@ -732,8 +731,8 @@ def recheck_labels(args) -> None:
         if not args.sample:
             raise SystemExit(f"{path} does not exist. Give --sample N to draw the subjects.")
         from db import get_engine
-        stored = [r for r in csv.DictReader(LABELS.open(), delimiter="\t")
-                  if r["source"] == "llm" and len(r["name_ids"].split()) >= 2]
+        stored = [{"name_ids": k, "label": label} for k, (label, source) in sorted(read_labels().items())
+                  if source == "llm"]
         drawn = random.Random(args.seed).sample(stored, min(len(stored), args.sample * 2))
         with get_engine().connect() as conn:
             lines = name_lines(conn, {r["name_ids"] for r in drawn}, LABEL_NAMES)
@@ -746,12 +745,13 @@ def recheck_labels(args) -> None:
                 w.writerow([f"L{i:04d}", r["name_ids"], r["label"], lines[r["name_ids"]]])
         print(f"drew {len(keep)} subjects with a stored label -> {path}")
     subjects = list(csv.DictReader(path.open(), delimiter="\t"))
-    out = run / "labels_llm.jsonl"
+    from scripts.subject_label_ask import LABEL_PROMPT
+    out = run / f"labels_llm-{LABEL_PROMPT.rsplit('.', 1)[0]}.jsonl"
     todo = [s for s in subjects if s["subject_id"] not in read_done(out, "subject")]
     print(f"recheck-labels: {len(subjects)} subjects, {len(todo)} with no new label")
     if not args.dry_run and todo:
-        ask_labels([(s["subject_id"], s["names"]) for s in todo], out, args.model or DEFAULT_LLM,
-                   args.workers, args.tries, args.thinking)
+        ask_llm_labels([(s["subject_id"], s["names"], s["name_ids"]) for s in todo], out, args.model or DEFAULT_LLM,
+                       args.workers, args.tries, args.thinking)
     new = read_done(out, "subject")
     equal = sum(new[s["subject_id"]]["label"].casefold() == s["stored_label"].casefold()
                 for s in subjects if s["subject_id"] in new)
@@ -764,7 +764,7 @@ def recheck_labels(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["candidates", "ask", "ask-chains", "approach-a", "labels-ingest", "final", "compare", "subjects", "label-jobs", "recheck", "recheck-labels"])
+    ap.add_argument("command", choices=["candidates", "ask", "ask-chains", "approach-a", "ask-labels", "final", "compare", "subjects", "recheck", "recheck-labels"])
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--folder", type=Path)
     ap.add_argument("--max-dist", type=float, default=MAX_DIST)
@@ -788,10 +788,10 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=17, help="recheck: the seed of the random sample (default 17)")
     ap.add_argument("--exclude", nargs="+", help="recheck: do not draw the pairs of these earlier runs")
     args = ap.parse_args()
-    if args.command in ("recheck", "recheck-labels", "ask", "ask-chains") and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
+    if args.command in ("recheck", "recheck-labels", "ask", "ask-chains", "ask-labels") and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
         raise SystemExit(f"{args.command} needs --run with letters, digits, and the marks _ . - only")
-    {"candidates": build, "ask": ask, "ask-chains": ask_chains, "approach-a": approach_a, "labels-ingest": labels_ingest, "final": final, "compare": compare,
-     "subjects": subjects, "label-jobs": label_jobs, "recheck": recheck,
+    {"candidates": build, "ask": ask, "ask-chains": ask_chains, "approach-a": approach_a, "ask-labels": ask_labels, "final": final, "compare": compare,
+     "subjects": subjects, "recheck": recheck,
      "recheck-labels": recheck_labels}[args.command](args)
 
 

@@ -1,4 +1,5 @@
-"""Read and add the stored answers of the subject join step and the chain step (the table subject_pair_answers).
+"""Read and add the stored answers of the subject steps: the join step and the chain step (the table
+subject_pair_answers), and the label step (the table subject_labels).
 
 Each answer says whether two groups of entity names are one specific subject. A group is keyed by its entity name IDs,
 sorted and joined by spaces. The table only takes new rows. When the rows of one pair disagree, `different` wins:
@@ -77,4 +78,62 @@ def add_rows(conn, rows: list[dict], prompt_version: str, model_id: int | None =
              "confidence": r.get("confidence"), "centre_distance": r.get("centre_distance"),
              "model_id": model_id, "prompt_version": prompt_version,
              "imported_from": r.get("imported_from"), "carried_from": r.get("carried_from")}).rowcount
+    return added
+
+
+# ---------- the labels of subjects (the table subject_labels) ----------
+
+LABEL_SOURCES = ("llm", "llm_relabel")
+
+
+def check_label_row(row: dict) -> list[str]:
+    """The problems of one label row before it goes into the table. An empty list means that the row is good."""
+    problems = []
+    parts = str(row.get("subject_key", "")).split(" ")
+    if len(parts) < 2 or not all(p.isdigit() for p in parts):
+        problems.append(f"subject_key is not a list of 2 or more name IDs: {row.get('subject_key')!r}")
+    elif parts != sorted(parts, key=int) or len(set(parts)) != len(parts):
+        problems.append(f"subject_key is not sorted, or holds an ID twice: {row.get('subject_key')!r}")
+    label = str(row.get("label", ""))
+    if not label.strip():
+        problems.append("an empty label")
+    if any(c in label for c in "\t\r\n"):
+        problems.append(f"a tab or a line break in the label {label[:40]!r}")
+    if row.get("source") not in LABEL_SOURCES:
+        problems.append(f"unknown source {row.get('source')!r}")
+    return problems
+
+
+def latest_labels(rows: list[dict]) -> dict[str, tuple[str, str]]:
+    """subject_key -> (label, source) of the newest row. rows: in the order of their IDs."""
+    return {r["subject_key"]: (r["label"], r["source"]) for r in rows}
+
+
+def read_label_rows(conn) -> list[dict]:
+    """All rows of the table subject_labels, in the order of their IDs."""
+    from sqlalchemy import text
+    rows = conn.execute(text("SELECT subject_key, label, source FROM subject_labels ORDER BY id")).mappings()
+    return [dict(r) for r in rows]
+
+
+def add_labels(conn, rows: list[dict], prompt_version: str, model_id: int | None = None) -> int:
+    """Add each label that is not already the newest label of its subject_key. Returns the count of added rows.
+    A row may hold imported_from and carried_from. The caller owns the transaction: use engine.begin()."""
+    from sqlalchemy import text
+    bad = [(r, p) for r in rows for p in check_label_row(r)]
+    if bad:
+        raise ValueError(f"{len(bad)} problems, for example {bad[0][1]} in {bad[0][0]!r}")
+    newest = latest_labels(read_label_rows(conn))
+    added = 0
+    for r in rows:
+        if newest.get(r["subject_key"], (None,))[0] == r["label"]:
+            continue
+        conn.execute(text("""
+            INSERT INTO subject_labels (subject_key, label, source, model_id, prompt_version, imported_from, carried_from)
+            VALUES (:k, :label, :source, :model_id, :prompt_version, :imported_from, :carried_from)"""),
+            {"k": r["subject_key"], "label": r["label"], "source": r["source"], "model_id": model_id,
+             "prompt_version": prompt_version, "imported_from": r.get("imported_from"),
+             "carried_from": r.get("carried_from")})
+        newest[r["subject_key"]] = (r["label"], r["source"])
+        added += 1
     return added

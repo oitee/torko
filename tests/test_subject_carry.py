@@ -107,3 +107,10 @@ def test_each_copied_pair_answer_keeps_its_question_and_decision_and_names_the_o
     out = copy_answer_rows(rows, {"1 2": "1 2 9", "3": "3", "5": "5", "6": "6"})
     assert sorted((r["question"], r["decision"]) for r in out) == [("chain", "different"), ("join", "same")]
     assert all(r["name_ids_a"] == "1 2 9" and r["name_ids_b"] == "3" and r["carried_from"] == "1 2|3" for r in out)
+
+
+def test_a_copied_label_names_the_old_subject_key():
+    from scripts.subject_carry import copied_labels
+    rows = [{"subject_key": "1 2", "label": "Dues", "source": "llm"}, {"subject_key": "3 4", "label": "Fares", "source": "llm"}]
+    copies, olds = copied_labels(rows, {"1 2": "1 2 9", "3 4": "3 4"})
+    assert copies == [{"subject_key": "1 2 9", "label": "Dues", "source": "llm"}] and olds == ["1 2"]

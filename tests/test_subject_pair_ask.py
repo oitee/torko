@@ -174,7 +174,7 @@ def test_a_full_label_answer_in_the_order_of_the_request_passes_and_is_cleaned()
     [{"subject": "S1", "label": "A"}],                                            # a subject is missing
     [{"subject": "S2", "label": "A"}, {"subject": "S1", "label": "B"}],           # another order
     [{"subject": "S1", "label": "  "}, {"subject": "S2", "label": "B"}],          # an empty label
-    [{"subject": "S1", "label": "x" * 81}, {"subject": "S2", "label": "B"}],      # too long
+    [{"subject": "S1", "label": "x" * 151}, {"subject": "S2", "label": "B"}],     # too long
     [{"subject": "S1", "label": "A\tB"}, {"subject": "S2", "label": "B"}],        # a tab
     [{"subject": "S1", "label": "A\nB"}, {"subject": "S2", "label": "B"}],        # a line break
 ])
@@ -194,3 +194,21 @@ def test_read_done_reads_another_id_field(tmp_path):
     path = tmp_path / "labels.jsonl"
     path.write_text(json.dumps({"subject": "S1", "label": "A"}) + "\n")
     assert read_done(path, "subject") == {"S1": {"subject": "S1", "label": "A"}}
+
+
+def test_a_bad_label_row_never_goes_into_the_table():
+    from scripts.subject_answers import check_label_row
+    good = {"subject_key": "3 5", "label": "Civilian awards", "source": "llm"}
+    assert check_label_row(good) == []
+    assert check_label_row(dict(good, subject_key="5 3"))
+    assert check_label_row(dict(good, subject_key="5"))           # a subject with one name gets no stored label
+    assert check_label_row(dict(good, label=" "))
+    assert check_label_row(dict(good, label="A\tB"))
+    assert check_label_row(dict(good, source="carry"))
+
+
+def test_the_newest_label_of_a_subject_wins():
+    from scripts.subject_answers import latest_labels
+    rows = [{"subject_key": "1 2", "label": "Old", "source": "llm"}, {"subject_key": "3 4", "label": "X", "source": "llm"},
+            {"subject_key": "1 2", "label": "New", "source": "llm_relabel"}]
+    assert latest_labels(rows) == {"1 2": ("New", "llm_relabel"), "3 4": ("X", "llm")}

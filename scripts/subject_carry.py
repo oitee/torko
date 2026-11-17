@@ -2,7 +2,7 @@
 
 The stored answers of the subject steps are keyed by a set of entity name IDs:
 - the table subject_pair_answers: a pair of units (a unit is a group of names, see subject_join.py).
-- data/subject_labels_v1.tsv and data/new_tag_reviews_v1.tsv: a subject (one or more joined units).
+- the table subject_labels and data/new_tag_reviews_v1.tsv: a subject (one or more joined units).
 - the table subject_parents: a subject key.
 When new speeches add one name to a group, the set of names changes, and the stored answers stop matching.
 This script finds the new units that only gained close names, and copies their answers to the new keys.
@@ -42,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.subject_join import LABELS, RESULTS, stored_rows, unit_key
+from scripts.subject_join import RESULTS, read_labels, stored_rows, unit_key
 
 REVIEWS = RESULTS.parent / "data" / "new_tag_reviews_v1.tsv"
 MAX_DIST = 0.10
@@ -145,6 +145,17 @@ def copy_answer_rows(rows: list, umap: dict) -> list:
     return out
 
 
+def copied_labels(rows: list, smap: dict) -> tuple[list, list]:
+    """The copies of the stored labels under the new subject keys, and the old key of each copy."""
+    old_of = {}
+    for r in rows:
+        new = smap.get(r["subject_key"])
+        if new is not None and new != r["subject_key"]:
+            old_of.setdefault(new, r["subject_key"])
+    copies = copy_keyed_rows(rows, smap, "subject_key")
+    return copies, [old_of[c["subject_key"]] for c in copies]
+
+
 def copy_keyed_rows(rows: list, smap: dict, col: str = "name_ids") -> list:
     """rows: dicts keyed by a subject key in col. Return a copy under the new key of each row whose key changed,
     when the new key has no row yet."""
@@ -237,9 +248,10 @@ def sort(args) -> None:
             print("  old: " + "; ".join(info[m][0] for m in old_units[r["old"]])[:160])
             print("  add: " + "; ".join(f"{info[m][0]} ({d:.3f})" for m, d in r["added"])[:160])
     new_p = copy_answer_rows(stored_rows(), umap)
-    lcols, lrows = read_tsv(LABELS)
+    lrows = [{"subject_key": k, "label": label, "source": source} for k, (label, source) in read_labels().items()]
     rcols, rrows = read_tsv(REVIEWS)
-    new_l, new_r = copy_keyed_rows(lrows, smap), copy_keyed_rows(rrows, smap)
+    new_l = [dict(r, carried_from=old) for r, old in zip(*copied_labels(lrows, smap))]
+    new_r = copy_keyed_rows(rrows, smap)
     moved = {k: v for k, v in smap.items() if k != v}
     kinds = Counter(f"{r['question']} {r['decision']}" for r in new_p)
     print(f"\ncopies: pair answers {len(new_p)} ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items())) or 'none'}), "
@@ -248,10 +260,11 @@ def sort(args) -> None:
         print("report only. Add --apply to copy the answers.")
         return
     from scripts.subject_answers import add_rows
-    append_tsv(LABELS, lcols, new_l, tag)
+    from scripts.subject_answers import add_labels
     append_tsv(REVIEWS, rcols, new_r, tag)
     with get_engine().begin() as conn:
         n_pairs = add_rows(conn, new_p, "carry")
+        n_labels = add_labels(conn, new_l, "carry")
         n = 0
         for a, b in moved.items():
             n += conn.execute(text("""INSERT INTO subject_parents (subject_key, parent_tag_id, parent_p, options, raw,
@@ -259,8 +272,8 @@ def sort(args) -> None:
                 SELECT :new, parent_tag_id, parent_p, options, raw, warnings, decided_by, tag_set_version, decided_at
                 FROM subject_parents WHERE subject_key = :old ON CONFLICT (subject_key) DO NOTHING"""),
                 {"new": b, "old": a}).rowcount
-    print(f"applied. pair answers copied {n_pairs}, parent rows copied {n}. Backups of the label and review files "
-          f"end in .before_{tag}.tsv")
+    print(f"applied. pair answers copied {n_pairs}, labels copied {n_labels}, parent rows copied {n}. The backup of "
+          f"the review file ends in .before_{tag}.tsv")
 
 
 def main() -> None:
