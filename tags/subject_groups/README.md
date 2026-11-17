@@ -89,7 +89,7 @@ python3 scripts/subject_join.py final
 python3 scripts/subject_join.py recheck-labels --run labels_check --sample 30 --seed 1   # old and new labels side by side
 ```
 
-Until 17 November 2026, the labels were in `data/subject_labels_v1.tsv`, and an LLM in a separate tool wrote them from task files. A one-time script copied the file into the table. Those rows have the prompt version `job_folder`.
+Until 17 November 2026, the labels were in `data/subject_labels_v1.tsv`, and an LLM in a separate tool wrote them from task files. A one-time script copied the file into the table, and the file was then removed. Those rows have the prompt version `job_folder`. The git history holds the file (commit `b21bd64`).
 
 ## Parent tags
 
