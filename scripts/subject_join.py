@@ -4,26 +4,28 @@ A unit is a group of 2 or more names from subject_groups.py, or a single name wi
 The centre of a unit is the normalised mean of its name vectors.
 Candidate pairs: for each unit, its 5 nearest units by centre, when the cosine distance is below --max-dist.
 
+The answers of the join step and the chain step are in the table subject_pair_answers (db/init/12-subject-answers.sql,
+scripts/subject_answers.py). Each answer is keyed by the entity name IDs of the two units, so a later run of
+`candidates` keeps the answers. When two answers of one pair disagree, `different` wins.
+
 Subcommands:
   candidates  Build the units and the candidate pairs. Write results/join_candidates_v1.tsv and a cache file.
-  jobs        Write batch files for an LLM judge (approach C) to a folder outside the repository. With --cache, a pair
-              that an earlier run answered (data/joins_v1.tsv, data/cannot_links_v1.tsv) gets no job.
+  ask         Ask the LLM about each candidate pair with no stored answer (prompt prompts/join_v1.md), check each
+              answer, and store the answers in subject_pair_answers. --run NAME keeps the raw answers in
+              runs/NAME/answers_join.jsonl, which git ignores, so a stopped run continues with the same command.
+              --dry-run prints the counts and calls no model. --sample N asks only N pairs. The run stops before it
+              asks more than --max-pairs pairs.
   approach-a  Join the units of every pair with a centre distance below t, for several t. Score each t
               with the labelled name pairs of tags/subject_groups/eval/.
-  ingest      Read the LLM answers (approach C), validate them, and write results/join_llm_v1.tsv. With --cache, the
-              earlier answers of the pairs that got no job are added, with the confidence `reused`.
-  export-joins  Write the same answers to data/joins_v1.tsv and the different answers to data/join_differents_v1.tsv,
-              keyed by the entity name IDs of each unit, so that a later build does not depend on the pair IDs of one
-              candidate run, and `jobs --cache` asks no answered pair again.
-  subjects    Join the units of every pair in data/joins_v1.tsv. Write results/subjects_v1.tsv with one row per subject.
+  subjects    Join the units of every `same` answer of the join step, but never across a pair with a `different`
+              answer. Write results/subjects_v1.tsv with one row per subject.
   label-jobs  Write batch files for an LLM that writes a clean label for each subject with 2 or more names. A subject
               whose exact set of names has a stored label gets no job. The job subjects go to
               results/label_subjects_v1.tsv.
   chain-jobs  Write batch files for an LLM that judges every pair of units inside a chain of 3 or more units
               that no earlier answer judged directly (the chain guard).
-  chain-ingest  Read the chain answers. Write data/cannot_links_v1.tsv: every pair of units inside one joined subject
-              that an answer (the join run or the chain run) called different. `subjects` never joins across such a pair.
-              The same answers of the chain run go to data/chain_sames_v1.tsv. chain-jobs asks no pair in either file.
+  chain-ingest  Read the chain answers of the batch files and store them in subject_pair_answers with the question
+              `chain`. A `different` answer blocks a join in `subjects`. chain-jobs asks no pair with a chain answer.
   labels-ingest  Read the LLM labels. Write data/subject_labels_v1.tsv, keyed by the entity name IDs of each subject.
               --folder holds the label answers for the subjects of results/label_subjects_v1.tsv. --relabels holds a
               TSV (subject_id, label) for subjects of results/subjects_v1.tsv. A stored label stays, unless a new
@@ -32,15 +34,16 @@ Subcommands:
   compare     Score approach A (each limit t) and approach C on the labelled candidate pairs of
               tags/subject_groups/eval/ (join_labels_A.tsv, join_labels_B.tsv). Gold = pairs where both labels agree.
               Each gold pair counts for the candidate pairs of its distance band of 0.02.
-  recheck     Ask a model again about a sample of stored answers (data/joins_v1.tsv and data/join_differents_v1.tsv),
-              and compare. --run NAME names the run folder runs/NAME/, which git ignores. The first call draws the
-              sample (--sample N, half `same` and half `different`) into runs/NAME/pairs.tsv. Each later call asks the
-              same pairs. --judge llm or --judge decision chooses the model. --dry-run prints the counts and calls
-              no model. The command never changes a stored answer.
-It reads the database only. Only `recheck` calls a model, and it writes only into its run folder.
+  recheck     Ask a model again about a sample of stored join answers, and compare. --run NAME names the run folder
+              runs/NAME/. The first call draws the sample (--sample N, half `same` and half `different`) into
+              runs/NAME/pairs.tsv. Each later call asks the same pairs. --judge llm or --judge decision chooses the
+              model. --dry-run prints the counts and calls no model. The command never changes a stored answer.
+`ask`, `recheck`, and `label-jobs` call or prepare a model call. Only `ask` and `chain-ingest` write to the database.
 
     source .venv/bin/activate && set -a && source .env && set +a
     python3 scripts/subject_join.py candidates --cache /tmp/units.pkl
+    python3 scripts/subject_join.py ask --cache /tmp/units.pkl --run 2026-12 --dry-run
+    python3 scripts/subject_join.py ask --cache /tmp/units.pkl --run 2026-12 --sample 50
     python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --sample 50 --judge llm --dry-run
 """
 from __future__ import annotations
@@ -57,11 +60,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scripts.subject_answers import ordered
 from scripts.subject_groups import EXCLUDED_TYPES, find, group_with_guard, knn, load_names, load_vectors
 from scripts.subject_groups_eval import BIN, EVAL_DIR, bin_pairs, edges_for, read_gold, score
 
 RESULTS = Path(__file__).resolve().parent.parent / "tags" / "subject_groups" / "results"
-JOINS = RESULTS.parent / "data" / "joins_v1.tsv"
 D_GROUP, MAX_GROUP = 0.10, 15
 N_NEAR = 5
 MAX_DIST = 0.18
@@ -69,7 +72,6 @@ MAX_JOINED = 40
 SHOW_NAMES = 12
 JOB_BYTES = 14000
 DECISIONS = ("same", "different")
-REUSED = "reused"  # the confidence of an answer that ingest --cache copied from a stored row
 
 
 def unit_line(names: list) -> str:
@@ -160,39 +162,6 @@ def build(args) -> None:
     print(f"units {len(units)}, candidate pairs {len(pairs)} (centre distance < {args.max_dist})")
 
 
-def jobs(args) -> None:
-    rows = list(csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t"))
-    if args.cache:
-        known = known_answers(pickle.load(args.cache.open("rb"))["units"])
-        before = len(rows)
-        rows = [r for r in rows if frozenset((int(r["unit_a"]), int(r["unit_b"]))) not in known]
-        print(f"{before - len(rows)} of {before} pairs have an earlier answer and get no job")
-    random.Random(5).shuffle(rows)
-    out = args.folder / "jobs"
-    out.mkdir(parents=True, exist_ok=True)
-    (args.folder / "out").mkdir(exist_ok=True)
-    n, buf, ids = 0, [], []
-
-    def flush():
-        nonlocal n, buf, ids
-        if not ids:
-            return
-        n += 1
-        name = f"j{n:04d}"
-        head = f"PAIRS: {' '.join(ids)}\nWrite one JSON line per pair, in this order, to out/{name}.out.jsonl\n\n"
-        (out / f"{name}.txt").write_text(head + "".join(buf), encoding="utf-8")
-        buf, ids = [], []
-
-    for r in rows:
-        block = f"<<<PAIR {r['pair_id']}>>>\nA: {r['names_a']}\nB: {r['names_b']}\n<<<END {r['pair_id']}>>>\n\n"
-        if ids and sum(len(b.encode()) for b in buf) + len(block.encode()) > JOB_BYTES:
-            flush()
-        buf.append(block)
-        ids.append(r["pair_id"])
-    flush()
-    print(f"{n} job files in {out}")
-
-
 def approach_a(args) -> None:
     data = pickle.load(args.cache.open("rb"))
     units, pairs, neigh = data["units"], data["pairs"], data["neigh"]
@@ -220,41 +189,6 @@ def approach_a(args) -> None:
         w.writerows(rows)
     for r in rows:
         print(r)
-
-
-def ingest(args) -> None:
-    rows = {r["pair_id"]: r for r in csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t")}
-    got, bad = {}, []
-    for p in sorted((args.folder / "out").glob("j*.out.jsonl")):
-        for line in p.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                bad.append((p.name, line[:120]))
-                continue
-            pid, dec = obj.get("pair"), obj.get("decision")
-            if pid in rows and dec in DECISIONS:
-                got[pid] = (dec, obj.get("confidence", ""))
-            else:
-                bad.append((p.name, line[:120]))
-    reused = 0
-    if args.cache:
-        known = known_answers(pickle.load(args.cache.open("rb"))["units"])
-        for pid, r in rows.items():
-            dec = known.get(frozenset((int(r["unit_a"]), int(r["unit_b"]))))
-            if dec and pid not in got:
-                got[pid] = (dec, REUSED)
-                reused += 1
-    with (RESULTS / "join_llm_v1.tsv").open("w", newline="") as f:
-        w = csv.writer(f, delimiter="\t")
-        w.writerow(["pair_id", "centre_distance", "decision", "confidence"])
-        for pid, r in rows.items():
-            if pid in got:
-                w.writerow([pid, r["centre_distance"], *got[pid]])
-    print(f"answers {len(got)} of {len(rows)} pairs ({reused} reused from an earlier run), bad lines {len(bad)}")
 
 
 def weighted_pr(gold: list, predict) -> dict:
@@ -328,128 +262,59 @@ def unit_key(unit) -> str:
     return " ".join(str(m) for m in sorted(unit))
 
 
-def joins_to_pairs(units: list, rows: list) -> tuple[list, int]:
-    """rows: dicts with name_ids_a, name_ids_b, centre_distance. Return (pairs of unit indexes, unmatched count).
-    A row whose unit no longer exists (for example after a rebuild of the groups) is unmatched and skipped."""
+def stored_rows() -> list[dict]:
+    """The rows of the table subject_pair_answers: the join and chain answers."""
+    from db import get_engine
+    from scripts.subject_answers import read_rows
+    with get_engine().connect() as conn:
+        return read_rows(conn)
+
+
+def unit_pairs(units: list, rows: list[dict], label: str = "") -> list[tuple]:
+    """(unit index a, unit index b, row) for each row whose two groups are units of this run. A row whose group no
+    longer exists (for example after a rebuild of the groups) is skipped. With a label, the count is printed."""
     index = {unit_key(u): i for i, u in enumerate(units)}
-    pairs, unmatched = [], 0
+    out, unmatched = [], 0
     for r in rows:
         a, b = index.get(r["name_ids_a"]), index.get(r["name_ids_b"])
         if a is None or b is None:
             unmatched += 1
         else:
-            pairs.append((a, b, float(r["centre_distance"])))
-    return pairs, unmatched
+            out.append((a, b, r))
+    if label and unmatched:
+        print(f"note: {unmatched} of {len(rows)} {label} point to a group that is not a unit of this run", file=sys.stderr)
+    return out
 
 
-CANNOT = RESULTS.parent / "data" / "cannot_links_v1.tsv"
-DIFFERENTS = RESULTS.parent / "data" / "join_differents_v1.tsv"
-CHAIN_SAMES = RESULTS.parent / "data" / "chain_sames_v1.tsv"
-CHAIN_COLUMNS = ["name_ids_a", "name_ids_b", "source", "confidence"]
-
-
-def known_answers(units: list, joins: Path | None = None, cannot: Path | None = None,
-                  differents: Path | None = None) -> dict:
-    """Unit pairs that an earlier run answered: frozenset of two unit indexes -> decision.
-    `same` comes from data/joins_v1.tsv. `different` comes from data/cannot_links_v1.tsv and
-    data/join_differents_v1.tsv. A `different` answer wins over a `same` answer for the same pair.
-    A row whose unit no longer exists is skipped."""
+def known_answers(units: list, rows: list[dict]) -> dict:
+    """Unit pairs with a stored answer: frozenset of two unit indexes -> decision. `different` wins over `same`."""
+    from scripts.subject_answers import decisions
+    by_key = decisions(rows)
+    index = {unit_key(u): i for i, u in enumerate(units)}
     out = {}
-    for path, decision in ((cannot or CANNOT, "different"), (differents or DIFFERENTS, "different"),
-                           (joins or JOINS, "same")):
-        if not path.exists():
-            continue
-        rows = [dict(r, centre_distance="0") for r in csv.DictReader(path.open(), delimiter="\t")]
-        for a, b, _ in joins_to_pairs(units, rows)[0]:
-            out.setdefault(frozenset((a, b)), decision)
+    for pair, decision in by_key.items():
+        a, b = (index.get(k) for k in pair)
+        if a is not None and b is not None:
+            out[frozenset((a, b))] = decision
     return out
 
 
-def chain_answered(units: list, cannot: Path | None = None, sames: Path | None = None) -> set:
-    """Unit pairs that an earlier chain check answered: the cannot-links (different) and data/chain_sames_v1.tsv (same).
-    chain-jobs asks none of them again. Missing files: an empty set."""
-    out = set()
-    for path in (cannot or CANNOT, sames or CHAIN_SAMES):
-        if path.exists():
-            rows = [dict(r, centre_distance="0") for r in csv.DictReader(path.open(), delimiter="\t")]
-            out |= {frozenset((a, b)) for a, b, _ in joins_to_pairs(units, rows)[0]}
-    return out
+def chain_answered(units: list, rows: list[dict]) -> set:
+    """Unit pairs that need no chain answer: each pair with a chain answer, and each pair with a `different` answer."""
+    return {frozenset((a, b)) for a, b, r in unit_pairs(units, rows)
+            if r["question"] == "chain" or r["decision"] == "different"}
 
 
-def cannot_links(units: list) -> set:
-    """Unit pairs that an answer called different, from data/cannot_links_v1.tsv. Missing file: no constraints."""
-    if not CANNOT.exists():
-        return set()
-    rows = [dict(r, centre_distance="0") for r in csv.DictReader(CANNOT.open(), delimiter="\t")]
-    pairs, unmatched = joins_to_pairs(units, rows)
-    if unmatched:
-        print(f"warning: {unmatched} cannot-links point to a unit that no longer exists", file=sys.stderr)
-    return {frozenset((a, b)) for a, b, _ in pairs}
+def cannot_links(units: list, rows: list[dict]) -> set:
+    """Unit pairs that an answer called different. `subjects` never joins across such a pair."""
+    return {frozenset((a, b)) for a, b, r in unit_pairs(units, [r for r in rows if r["decision"] == "different"],
+                                                        "different answers")}
 
 
-def llm_same_pairs(units: list) -> list:
-    rows = list(csv.DictReader(JOINS.open(), delimiter="\t"))
-    pairs, unmatched = joins_to_pairs(units, rows)
-    if unmatched:
-        print(f"warning: {unmatched} of {len(rows)} joins point to a unit that no longer exists", file=sys.stderr)
-    return pairs
-
-
-JOIN_COLUMNS = ["name_ids_a", "name_ids_b", "centre_distance", "confidence"]
-
-
-def merge_pair_rows(new_rows: list, old_rows: list) -> tuple[list, int]:
-    """The new rows, then each old row whose pair of name ID sets is not in the new rows. It serves the joins and the
-    cannot-links. An old row can belong to units of an earlier run, so a new run must not delete it.
-    A new row with the confidence `reused` repeats a stored answer, so it takes the confidence of the stored row.
-    Returns (rows, old rows kept)."""
-    old = {frozenset((r["name_ids_a"], r["name_ids_b"])): r for r in old_rows}
-    out = []
-    for r in new_rows:
-        stored = old.get(frozenset((r["name_ids_a"], r["name_ids_b"])))
-        if r.get("confidence") == REUSED and stored and stored.get("confidence") not in (None, "", REUSED):
-            r = dict(r, confidence=stored["confidence"])
-        out.append(r)
-    seen = {frozenset((r["name_ids_a"], r["name_ids_b"])) for r in new_rows}
-    kept = [r for r in old_rows if frozenset((r["name_ids_a"], r["name_ids_b"])) not in seen]
-    return out + kept, len(kept)
-
-
-def answer_rows(units: list, cand: dict, answers: list, decision: str) -> list:
-    """The answers with this decision, keyed by the entity name IDs of each unit.
-    cand: pair_id -> row of join_candidates_v1.tsv. answers: rows of join_llm_v1.tsv."""
-    out = []
-    for r in answers:
-        if r["decision"] != decision:
-            continue
-        c = cand[r["pair_id"]]
-        out.append({"name_ids_a": unit_key(units[int(c["unit_a"])]), "name_ids_b": unit_key(units[int(c["unit_b"])]),
-                    "centre_distance": c["centre_distance"], "confidence": r["confidence"]})
-    return out
-
-
-def write_pair_file(path: Path, new_rows: list) -> tuple[int, int]:
-    """Merge new_rows with the rows of path (merge_pair_rows), and write path. Return (rows written, old rows kept)."""
-    old_rows = list(csv.DictReader(path.open(), delimiter="\t")) if path.exists() else []
-    rows, kept = merge_pair_rows(new_rows, old_rows)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=JOIN_COLUMNS, delimiter="\t", extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-    return len(rows), kept
-
-
-def export_joins(args) -> None:
-    """Write the same answers to data/joins_v1.tsv and the different answers to data/join_differents_v1.tsv.
-    A later run reads both files, so it asks no pair again that has an answer."""
-    units = pickle.load(args.cache.open("rb"))["units"]
-    cand = {r["pair_id"]: r for r in csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t")}
-    answers = list(csv.DictReader((RESULTS / "join_llm_v1.tsv").open(), delimiter="\t"))
-    for decision, path in (("same", JOINS), ("different", DIFFERENTS)):
-        new_rows = answer_rows(units, cand, answers, decision)
-        n, kept = write_pair_file(path, new_rows)
-        print(f"{decision}: {len(new_rows)} from the answers + {kept} older rows kept = {n} written to {path}")
+def llm_same_pairs(units: list, rows: list[dict]) -> list:
+    """(unit a, unit b, centre distance) for each `same` answer of the join step."""
+    joins = [r for r in rows if r["question"] == "join" and r["decision"] == "same"]
+    return [(a, b, float(r["centre_distance"] or 0.0)) for a, b, r in unit_pairs(units, joins, "joins")]
 
 
 def subjects(args) -> None:
@@ -462,7 +327,9 @@ def subjects(args) -> None:
         for nid, sid, did in load_speeches(conn):
             speeches[nid].add(sid)
             debates[nid].add(did)
-    subs = join_units(len(units), llm_same_pairs(units), [len(u) for u in units], cannot=cannot_links(units))
+    stored = stored_rows()
+    subs = join_units(len(units), llm_same_pairs(units, stored), [len(u) for u in units],
+                      cannot=cannot_links(units, stored))
     tag_of = {m: info[m][2] for u in units for m in u}
     rows = []
     for s in subs:
@@ -522,8 +389,9 @@ def chain_jobs(args) -> None:
     data = pickle.load(args.cache.open("rb"))
     units, info, sp = data["units"], data["info"], data["sp"]
     judged = {(int(r["unit_a"]), int(r["unit_b"])) for r in csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t")}
-    subs = join_units(len(units), llm_same_pairs(units), [len(u) for u in units])
-    answered = chain_answered(units)
+    stored = stored_rows()
+    subs = join_units(len(units), llm_same_pairs(units, stored), [len(u) for u in units])
+    answered = chain_answered(units, stored)
     rows, blocks, skipped = [], [], 0
     for s in subs:
         if len(s) < 3:
@@ -566,43 +434,24 @@ def read_answers(folder: Path, key: str = "pair") -> dict:
 
 
 def chain_ingest(args) -> None:
-    data = pickle.load(args.cache.open("rb"))
-    units = data["units"]
-    subs = join_units(len(units), llm_same_pairs(units), [len(u) for u in units])
-    where = {u: i for i, s in enumerate(subs) for u in s}
-    rows = []
-    cand = {r["pair_id"]: r for r in csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t")}
-    for r in csv.DictReader((RESULTS / "join_llm_v1.tsv").open(), delimiter="\t"):
-        a, b = int(cand[r["pair_id"]]["unit_a"]), int(cand[r["pair_id"]]["unit_b"])
-        if r["decision"] == "different" and where[a] == where[b]:
-            rows.append((unit_key(units[a]), unit_key(units[b]), "join", r["confidence"]))
+    """Store the answers of the chain task files in the table subject_pair_answers, with the question `chain`."""
+    from db import get_engine
+    from scripts.subject_answers import add_rows
+    units = pickle.load(args.cache.open("rb"))["units"]
     answers = read_answers(args.folder)
     pairs = list(csv.DictReader((RESULTS / "chain_pairs_v1.tsv").open(), delimiter="\t"))
-    sames = []
+    rows = []
     for r in pairs:
         dec = answers.get(r["pair_id"])
         if dec is None:
             continue
-        row = (unit_key(units[int(r["unit_a"])]), unit_key(units[int(r["unit_b"])]), "chain", dec[1])
-        (rows if dec[0] == "different" else sames).append(row)
-    n_same = len(sames)
-    cols = CHAIN_COLUMNS
-    old_sames = list(csv.DictReader(CHAIN_SAMES.open(), delimiter="\t")) if CHAIN_SAMES.exists() else []
-    merged_sames, _ = merge_pair_rows([dict(zip(cols, r)) for r in sames], old_sames)
-    with CHAIN_SAMES.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols, delimiter="\t", extrasaction="ignore")
-        w.writeheader()
-        w.writerows(merged_sames)
-    new_rows = [dict(zip(cols, r)) for r in rows]
-    old_rows = list(csv.DictReader(CANNOT.open(), delimiter="\t")) if CANNOT.exists() else []
-    merged, kept = merge_pair_rows(new_rows, old_rows)
-    with CANNOT.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols, delimiter="\t", extrasaction="ignore")
-        w.writeheader()
-        w.writerows(merged)
-    print(f"chain answers {len(answers)} of {len(pairs)} (same {n_same}); new cannot-links {len(rows)} "
-          f"(join run {sum(r[2] == 'join' for r in rows)}, chain run {sum(r[2] == 'chain' for r in rows)}) "
-          f"+ {kept} older kept = {len(merged)} written to {CANNOT}")
+        a, b = ordered(unit_key(units[int(r["unit_a"])]), unit_key(units[int(r["unit_b"])]))
+        rows.append({"name_ids_a": a, "name_ids_b": b, "question": "chain", "decision": dec[0],
+                     "confidence": dec[1] if dec[1] in ("high", "low") else None})
+    with get_engine().begin() as conn:
+        added = add_rows(conn, rows, "job_folder")
+    print(f"chain answers {len(rows)} of {len(pairs)} pairs (same {sum(r['decision'] == 'same' for r in rows)}); "
+          f"{added} new rows in subject_pair_answers")
 
 
 LABELS = RESULTS.parent / "data" / "subject_labels_v1.tsv"
@@ -676,6 +525,76 @@ def final(args) -> None:
                         "parent_share": r["parent_share"], "n_names": r["n_names"], "n_speeches": r["n_speeches"],
                         "n_debates": r["n_debates"], "names": r["names"], "speech_ids": " ".join(map(str, sp))})
     print("subjects by label source:", dict(counts))
+
+
+# ---------- ask: the join answers of new candidate pairs ----------
+
+MAX_PAIRS = 1000   # ask: the most pairs of one run with no --max-pairs. About $0.70 with the LLM on 17 November 2026.
+
+
+def pending_pairs(cand: list[dict], known: dict) -> list[dict]:
+    """The candidate pairs with no stored answer, in a fixed random order (so that --sample N is the same N pairs)."""
+    todo = [r for r in cand if frozenset((int(r["unit_a"]), int(r["unit_b"]))) not in known]
+    random.Random(5).shuffle(todo)
+    return todo
+
+
+def answer_table_rows(units: list, cand: dict[str, dict], answers: dict[str, dict]) -> list[dict]:
+    """The rows for the table subject_pair_answers from the LLM answers of the join step.
+    cand: pair_id -> row of the candidate file. answers: pair_id -> answer line."""
+    rows = []
+    for pid, a in answers.items():
+        c = cand.get(pid)
+        if c is None:
+            continue
+        x, y = ordered(unit_key(units[int(c["unit_a"])]), unit_key(units[int(c["unit_b"])]))
+        rows.append({"name_ids_a": x, "name_ids_b": y, "question": "join", "decision": a["decision"],
+                     "confidence": a.get("confidence"), "centre_distance": float(c["centre_distance"])})
+    return rows
+
+
+def ask(args) -> None:
+    """Ask the LLM about each candidate pair with no stored answer, and store the answers in subject_pair_answers."""
+    from scripts.subject_pair_ask import BATCH_PAIRS, DEFAULT_LLM, JOIN_PROMPT, PROMPTS, ask_pairs, read_done
+    if not args.cache:
+        raise SystemExit("ask needs --cache: the unit file of the candidate run")
+    units = pickle.load(args.cache.open("rb"))["units"]
+    cand_rows = list(csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t"))
+    cand = {r["pair_id"]: r for r in cand_rows}
+    todo = pending_pairs(cand_rows, known_answers(units, stored_rows()))
+    if args.sample:
+        todo = todo[:args.sample]
+    out = RUNS / args.run / "answers_join.jsonl"
+    asked = read_done(out)
+    left = [r for r in todo if r["pair_id"] not in asked]
+    calls = -(-len(left) // BATCH_PAIRS)
+    chars = sum(len(r["names_a"]) + len(r["names_b"]) for r in left)
+    prompt_chars = len((PROMPTS / JOIN_PROMPT).read_text(encoding="utf-8"))
+    print(f"ask: {len(cand_rows)} candidate pairs, {len(todo)} with no stored answer, {len(left)} not asked in this "
+          f"run, {calls} calls, about {(chars + calls * prompt_chars) // 4:,} input tokens")
+    if args.dry_run:
+        return
+    if len(left) > args.max_pairs:
+        raise SystemExit(f"{len(left)} pairs is more than --max-pairs {args.max_pairs}. Check the cost, then run "
+                         f"again with a higher --max-pairs, or with --sample N.")
+    model = args.model or DEFAULT_LLM
+    failed = ask_pairs([(r["pair_id"], r["names_a"], r["names_b"]) for r in left], out, "llm", model,
+                       workers=args.workers, tries=args.tries, thinking=args.thinking) if left else 0
+    store_answers(units, cand, read_done(out), model)
+    if failed:
+        sys.exit(1)
+
+
+def store_answers(units: list, cand: dict, answers: dict, model: str) -> None:
+    from db import get_engine
+    from llm import model_id
+    from scripts.subject_answers import add_rows
+    from scripts.subject_pair_ask import JOIN_PROMPT
+    rows = answer_table_rows(units, cand, answers)
+    with get_engine().begin() as conn:
+        added = add_rows(conn, rows, JOIN_PROMPT.rsplit(".", 1)[0], model_id(conn, model))
+    print(f"stored: {added} new rows in subject_pair_answers, from {len(rows)} answers of this run "
+          f"(same {sum(r['decision'] == 'same' for r in rows)})")
 
 
 # ---------- recheck: ask a model again about stored answers ----------
@@ -766,8 +685,8 @@ def recheck(args) -> None:
         if not args.sample:
             raise SystemExit(f"{pairs_path} does not exist. Give --sample N to draw the pairs.")
         from db import get_engine
-        stored = {"same": list(csv.DictReader(JOINS.open(), delimiter="\t")),
-                  "different": list(csv.DictReader(DIFFERENTS.open(), delimiter="\t"))}
+        joins = [r for r in stored_rows() if r["question"] == "join"]
+        stored = {d: [r for r in joins if r["decision"] == d] for d in DECISIONS}
         exclude = set()
         for other in args.exclude or []:
             exclude |= {frozenset((r["name_ids_a"], r["name_ids_b"]))
@@ -822,27 +741,29 @@ def recheck(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["candidates", "jobs", "approach-a", "ingest", "export-joins", "chain-ingest", "labels-ingest", "final", "compare", "subjects", "label-jobs", "chain-jobs", "recheck"])
+    ap.add_argument("command", choices=["candidates", "ask", "approach-a", "chain-ingest", "labels-ingest", "final", "compare", "subjects", "label-jobs", "chain-jobs", "recheck"])
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--folder", type=Path)
     ap.add_argument("--max-dist", type=float, default=MAX_DIST)
     ap.add_argument("--relabels", type=Path)
-    ap.add_argument("--run", help="recheck: the name of the run folder in runs/")
-    ap.add_argument("--sample", type=int, help="recheck: the count of stored pairs to draw, at the first call")
+    ap.add_argument("--run", help="ask, recheck: the name of the run folder in runs/")
+    ap.add_argument("--max-pairs", type=int, default=MAX_PAIRS,
+                    help=f"ask: stop before a run of more pairs than this (default {MAX_PAIRS})")
+    ap.add_argument("--sample", type=int, help="ask: ask only N pairs. recheck: the count of stored pairs to draw")
     ap.add_argument("--judge", choices=("llm", "decision"), default="llm", help="recheck: the model that answers")
-    ap.add_argument("--model", help="recheck: the model name (default: the default of the judge)")
-    ap.add_argument("--workers", type=int, default=4, help="recheck: calls at the same time (default 4)")
-    ap.add_argument("--tries", type=int, default=3, help="recheck: calls for one request before it fails (default 3)")
-    ap.add_argument("--dry-run", action="store_true", help="recheck: print the counts, call no model")
+    ap.add_argument("--model", help="ask, recheck: the model name (default: the default of the judge)")
+    ap.add_argument("--workers", type=int, default=4, help="ask, recheck: calls at the same time (default 4)")
+    ap.add_argument("--tries", type=int, default=3, help="ask, recheck: calls for one request before it fails (default 3)")
+    ap.add_argument("--dry-run", action="store_true", help="ask, recheck: print the counts, call no model")
     ap.add_argument("--thinking", choices=("low", "medium", "high"),
-                    help="recheck --judge llm: the thinking level (default: the default of the model). "
+                    help="ask, recheck --judge llm: the thinking level (default: the default of the model). "
                          "Each level writes its own answer file")
     ap.add_argument("--seed", type=int, default=17, help="recheck: the seed of the random sample (default 17)")
     ap.add_argument("--exclude", nargs="+", help="recheck: do not draw the pairs of these earlier runs")
     args = ap.parse_args()
-    if args.command == "recheck" and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
-        raise SystemExit("recheck needs --run with letters, digits, and the marks _ . - only")
-    {"candidates": build, "jobs": jobs, "approach-a": approach_a, "ingest": ingest, "export-joins": export_joins, "chain-ingest": chain_ingest, "labels-ingest": labels_ingest, "final": final, "compare": compare,
+    if args.command in ("recheck", "ask") and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
+        raise SystemExit(f"{args.command} needs --run with letters, digits, and the marks _ . - only")
+    {"candidates": build, "ask": ask, "approach-a": approach_a, "chain-ingest": chain_ingest, "labels-ingest": labels_ingest, "final": final, "compare": compare,
      "subjects": subjects, "label-jobs": label_jobs, "chain-jobs": chain_jobs, "recheck": recheck}[args.command](args)
 
 

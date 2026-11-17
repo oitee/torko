@@ -97,3 +97,13 @@ def test_keyed_row_is_not_copied_over_an_existing_key():
     rows = [{"name_ids": "1 2", "label": "A"}, {"name_ids": "1 2 9", "label": "B"}]
     assert copy_keyed_rows(rows, {"1 2": "1 2 9"}) == []
     assert copy_keyed_rows(rows[:1], {"1 2": "1 2 9"}) == [{"name_ids": "1 2 9", "label": "A"}]
+
+
+def test_each_copied_pair_answer_keeps_its_question_and_decision_and_names_the_old_pair():
+    from scripts.subject_carry import copy_answer_rows
+    rows = [{"name_ids_a": "1 2", "name_ids_b": "3", "question": "join", "decision": "same", "confidence": "high"},
+            {"name_ids_a": "1 2", "name_ids_b": "3", "question": "chain", "decision": "different", "confidence": "low"},
+            {"name_ids_a": "5", "name_ids_b": "6", "question": "join", "decision": "same", "confidence": "high"}]
+    out = copy_answer_rows(rows, {"1 2": "1 2 9", "3": "3", "5": "5", "6": "6"})
+    assert sorted((r["question"], r["decision"]) for r in out) == [("chain", "different"), ("join", "same")]
+    assert all(r["name_ids_a"] == "1 2 9" and r["name_ids_b"] == "3" and r["carried_from"] == "1 2|3" for r in out)

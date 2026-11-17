@@ -1,7 +1,7 @@
 """Keep the stored subject answers of a group that only gained close names (the sort step after new speeches).
 
 The stored answers of the subject steps are keyed by a set of entity name IDs:
-- data/joins_v1.tsv, data/join_differents_v1.tsv, data/cannot_links_v1.tsv and data/chain_sames_v1.tsv: a pair of units (a unit is a group of names, see subject_join.py).
+- the table subject_pair_answers: a pair of units (a unit is a group of names, see subject_join.py).
 - data/subject_labels_v1.tsv and data/new_tag_reviews_v1.tsv: a subject (one or more joined units).
 - the table subject_parents: a subject key.
 When new speeches add one name to a group, the set of names changes, and the stored answers stop matching.
@@ -19,7 +19,8 @@ Rule for a subject. A new subject key replaces an old one when each unit of the 
 unit rule, and the added names are MAX_GROWTH or less of the old names. The new key assumes that the join step adds
 no other unit to the subject. If it does, the copied answers match nothing and do no harm.
 
-Copies are added. No stored answer is deleted.
+Copies are added. No stored answer is deleted. A copied pair answer gets the prompt version `carry` and the old pair
+in carried_from.
 
     source .venv/bin/activate && set -a && source .env && set +a
     python3 scripts/subject_carry.py snapshot --out <old.pkl>            # before the new speeches are loaded
@@ -41,7 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.subject_join import CANNOT, CHAIN_SAMES, DIFFERENTS, JOINS, LABELS, RESULTS, unit_key
+from scripts.subject_join import LABELS, RESULTS, stored_rows, unit_key
 
 REVIEWS = RESULTS.parent / "data" / "new_tag_reviews_v1.tsv"
 MAX_DIST = 0.10
@@ -128,6 +129,22 @@ def copy_pair_rows(rows: list, umap: dict) -> list:
     return out
 
 
+def copy_answer_rows(rows: list, umap: dict) -> list:
+    """The copies of the stored pair answers under the new keys, for each question and decision apart.
+    Each copy holds the old pair in carried_from."""
+    from scripts.subject_answers import ordered
+    out = []
+    for key in sorted({(r["question"], r["decision"]) for r in rows}):
+        group = [r for r in rows if (r["question"], r["decision"]) == key]
+        old = {id(r): r for r in group}
+        for c in copy_pair_rows([dict(r, _old=id(r)) for r in group], umap):
+            src = old[c.pop("_old")]
+            a, b = ordered(c["name_ids_a"], c["name_ids_b"])
+            out.append(dict(c, name_ids_a=a, name_ids_b=b,
+                            carried_from=f"{src['name_ids_a']}|{src['name_ids_b']}"))
+    return out
+
+
 def copy_keyed_rows(rows: list, smap: dict, col: str = "name_ids") -> list:
     """rows: dicts keyed by a subject key in col. Return a copy under the new key of each row whose key changed,
     when the new key has no row yet."""
@@ -173,7 +190,7 @@ def snapshot(args) -> None:
     with args.out.open("wb") as f:
         pickle.dump({"units": b["units"], "centres": cen, "subjects": subs, "info": b["info"]}, f)
     keys = {unit_key(u) for u in b["units"]}
-    rows = read_tsv(JOINS)[1] + read_tsv(CANNOT)[1]
+    rows = stored_rows()
     hit = sum(r["name_ids_a"] in keys and r["name_ids_b"] in keys for r in rows)
     print(f"old units {len(b['units'])}, old subjects {len(subs)}; stored pair rows that match these units: "
           f"{hit} of {len(rows)}")
@@ -219,30 +236,22 @@ def sort(args) -> None:
         for u, r in rng.sample(rows, min(args.sample, len(rows))):
             print("  old: " + "; ".join(info[m][0] for m in old_units[r["old"]])[:160])
             print("  add: " + "; ".join(f"{info[m][0]} ({d:.3f})" for m, d in r["added"])[:160])
-    jcols, jrows = read_tsv(JOINS)
-    ccols, crows = read_tsv(CANNOT)
-    dcols, drows = read_tsv(DIFFERENTS) if DIFFERENTS.exists() else ([], [])
-    scols, srows = read_tsv(CHAIN_SAMES) if CHAIN_SAMES.exists() else ([], [])
-    new_s = copy_pair_rows(srows, umap)
+    new_p = copy_answer_rows(stored_rows(), umap)
     lcols, lrows = read_tsv(LABELS)
     rcols, rrows = read_tsv(REVIEWS)
-    new_j, new_c, new_d = copy_pair_rows(jrows, umap), copy_pair_rows(crows, umap), copy_pair_rows(drows, umap)
     new_l, new_r = copy_keyed_rows(lrows, smap), copy_keyed_rows(rrows, smap)
     moved = {k: v for k, v in smap.items() if k != v}
-    print(f"\ncopies: joins {len(new_j)}, differents {len(new_d)}, chain sames {len(new_s)}, cannot-links {len(new_c)}, labels {len(new_l)}, tag reviews {len(new_r)}, "
-          f"parent rows up to {len(moved)}")
+    kinds = Counter(f"{r['question']} {r['decision']}" for r in new_p)
+    print(f"\ncopies: pair answers {len(new_p)} ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items())) or 'none'}), "
+          f"labels {len(new_l)}, tag reviews {len(new_r)}, parent rows up to {len(moved)}")
     if not args.apply:
         print("report only. Add --apply to copy the answers.")
         return
-    append_tsv(JOINS, jcols, new_j, tag)
-    append_tsv(CANNOT, ccols, new_c, tag)
-    if drows:
-        append_tsv(DIFFERENTS, dcols, new_d, tag)
-    if srows:
-        append_tsv(CHAIN_SAMES, scols, new_s, tag)
+    from scripts.subject_answers import add_rows
     append_tsv(LABELS, lcols, new_l, tag)
     append_tsv(REVIEWS, rcols, new_r, tag)
     with get_engine().begin() as conn:
+        n_pairs = add_rows(conn, new_p, "carry")
         n = 0
         for a, b in moved.items():
             n += conn.execute(text("""INSERT INTO subject_parents (subject_key, parent_tag_id, parent_p, options, raw,
@@ -250,7 +259,8 @@ def sort(args) -> None:
                 SELECT :new, parent_tag_id, parent_p, options, raw, warnings, decided_by, tag_set_version, decided_at
                 FROM subject_parents WHERE subject_key = :old ON CONFLICT (subject_key) DO NOTHING"""),
                 {"new": b, "old": a}).rowcount
-    print(f"applied. parent rows copied {n}. Backups end in .before_{tag}.tsv")
+    print(f"applied. pair answers copied {n_pairs}, parent rows copied {n}. Backups of the label and review files "
+          f"end in .before_{tag}.tsv")
 
 
 def main() -> None:

@@ -35,7 +35,22 @@ The script needs numpy. numpy is not in `requirements.txt`, because only this pr
 
 ## Joining small groups
 
-`scripts/subject_join.py` joins small groups that are one subject. A unit is a group, or a single name with 2 or more speeches. `candidates` pairs each unit with its nearest units by the distance of their centres. `jobs` writes task files for an LLM that decides `same` or `different` for each pair. `ingest` reads the answers, and `export-joins` writes the `same` answers to `data/joins_v1.tsv` and the `different` answers to `data/join_differents_v1.tsv`, keyed by the entity name IDs of each unit. `jobs --cache` reads both files, so a later run asks no answered pair again. `subjects` joins the units of every pair in that file and writes `results/subjects_v1.tsv`. `approach-a` and `compare` score a fixed distance limit and the LLM answers on labelled candidate pairs.
+`scripts/subject_join.py` joins small groups that are one subject. A unit is a group, or a single name with 2 or more speeches. `candidates` pairs each unit with its nearest units by the distance of their centres. `ask` asks the LLM whether the two units of each pair are one subject, and stores the answer. `subjects` joins the units of every `same` answer and writes `results/subjects_v1.tsv`. It never joins across a pair with a `different` answer.
+
+The answers are in the database table `subject_pair_answers`. Each row holds the entity name IDs of the two units, the question (`join` or `chain`), the decision (`same` or `different`), the confidence, the model, and the prompt version. A later run of `candidates` makes new pair IDs, but the name IDs stay, so each stored answer stays in use. The table only takes new rows. No program changes or deletes a row. When the rows of one pair disagree, `different` wins.
+
+```bash
+source .venv/bin/activate && set -a && source .env && set +a
+python3 scripts/subject_join.py candidates --cache <units.pkl>
+python3 scripts/subject_join.py ask --cache <units.pkl> --run 2026-12 --dry-run      # the counts, no model call
+python3 scripts/subject_join.py ask --cache <units.pkl> --run 2026-12 --sample 50    # a first small run
+python3 scripts/subject_join.py ask --cache <units.pkl> --run 2026-12                # all pairs with no answer
+python3 scripts/subject_join.py subjects --cache <units.pkl>
+```
+
+`ask` asks only the pairs with no stored answer. It keeps the raw answers in `runs/<name>/answers_join.jsonl`, which git ignores, and it stores the answers in the table at the end. A stopped run continues with the same command. A run of more than 1,000 pairs (about $0.70 on 17 November 2026) stops before the first call. Give `--max-pairs` to allow more.
+
+Until 17 November 2026, the answers were in four files in `data/`: `joins_v1.tsv`, `join_differents_v1.tsv`, `cannot_links_v1.tsv`, and `chain_sames_v1.tsv`. An LLM in a separate tool answered task files that the script wrote into a folder outside the repository. `scripts/import_subject_answers.py` copied the four files into the table one time. No program reads the files now. `approach-a` and `compare` score a fixed distance limit and the LLM answers on labelled candidate pairs.
 
 ### Asking the join question through the API
 
@@ -55,7 +70,7 @@ python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --judge llm --t
 
 The first call draws the sample into `runs/<name>/pairs.tsv`: half `same` and half `different` answers. A stored row with the confidence `reused` is not drawn. Each later call asks the same pairs. The answers go to `answers_llm.jsonl` and `answers_decision.jsonl`. With `--thinking LEVEL`, the LLM uses that thinking level (`low`, `medium`, or `high`), and its answers go to `answers_llm-LEVEL.jsonl`. A stopped run continues with the same command.
 
-`label-jobs` and `chain-jobs` write task files for two more LLM steps: a clean label for each subject, and a check of the pairs inside long chains of joins. `chain-ingest` stores the `different` answers as cannot-links and the `same` answers in `data/chain_sames_v1.tsv`. `chain-jobs` asks no pair in either file again.
+`label-jobs` and `chain-jobs` write task files for two more LLM steps: a clean label for each subject, and a check of the pairs inside long chains of joins. `chain-ingest` stores the chain answers in the table `subject_pair_answers` with the question `chain`. `chain-jobs` asks no pair with a chain answer or a `different` answer again.
 
 ## Parent tags
 
