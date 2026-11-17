@@ -100,6 +100,26 @@ def test_ask_skips_the_answered_pairs_in_a_fixed_order():
     assert todo == pending_pairs(cand, {frozenset((0, 1)): "same"})
 
 
+def test_the_chain_step_asks_only_unjudged_pairs_inside_chains_of_three_or_more():
+    from scripts.subject_join import chain_pairs
+    units = [[1], [2], [3], [4], [5]]
+    info = {m: (f"n{m}", "topic", None) for m in range(1, 6)}
+    rows = [_r("1", "2", "same", dist=0.05), _r("2", "3", "same", dist=0.06), _r("3", "4", "same", dist=0.07),
+            _r("1", "4", "different", "chain")]
+    pairs = chain_pairs(units, info, {1: 3}, judged={(0, 1)}, rows=rows)
+    ids = [p["pair_id"] for p in pairs]
+    assert ids == ["C0_2", "C1_2", "C1_3", "C2_3"]   # (0, 1) is judged, (0, 3) has an answer, unit 4 is in no chain
+    assert pairs[0]["names_a"] == "n1 (3)" and pairs[0]["centre_distance"] == ""
+
+
+def test_a_chain_answer_becomes_a_table_row_with_no_distance():
+    from scripts.subject_join import answer_table_rows
+    rows = answer_table_rows([[1], [2]], {"C0_1": {"unit_a": "0", "unit_b": "1", "centre_distance": ""}},
+                             {"C0_1": {"decision": "different", "confidence": "low"}}, "chain")
+    assert rows == [{"name_ids_a": "1", "name_ids_b": "2", "question": "chain", "decision": "different",
+                     "confidence": "low", "centre_distance": None}]
+
+
 def test_the_answers_of_ask_become_table_rows_keyed_by_name_ids():
     from scripts.subject_join import answer_table_rows
     units = [[5, 3], [9], [7]]

@@ -22,10 +22,10 @@ Subcommands:
   label-jobs  Write batch files for an LLM that writes a clean label for each subject with 2 or more names. A subject
               whose exact set of names has a stored label gets no job. The job subjects go to
               results/label_subjects_v1.tsv.
-  chain-jobs  Write batch files for an LLM that judges every pair of units inside a chain of 3 or more units
-              that no earlier answer judged directly (the chain guard).
-  chain-ingest  Read the chain answers of the batch files and store them in subject_pair_answers with the question
-              `chain`. A `different` answer blocks a join in `subjects`. chain-jobs asks no pair with a chain answer.
+  ask-chains  The chain guard. The `same` joins can connect units in a chain: A joins B, and B joins C. Ask the LLM
+              about each pair inside a chain of 3 or more units that no answer judged directly (prompt
+              prompts/chain_v2.md), and store the answers with the question `chain`. A `different` answer blocks the
+              join in `subjects`. The same options as `ask`. Run it after `ask`.
   labels-ingest  Read the LLM labels. Write data/subject_labels_v1.tsv, keyed by the entity name IDs of each subject.
               --folder holds the label answers for the subjects of results/label_subjects_v1.tsv. --relabels holds a
               TSV (subject_id, label) for subjects of results/subjects_v1.tsv. A stored label stays, unless a new
@@ -38,12 +38,14 @@ Subcommands:
               runs/NAME/. The first call draws the sample (--sample N, half `same` and half `different`) into
               runs/NAME/pairs.tsv. Each later call asks the same pairs. --judge llm or --judge decision chooses the
               model. --dry-run prints the counts and calls no model. The command never changes a stored answer.
-`ask`, `recheck`, and `label-jobs` call or prepare a model call. Only `ask` and `chain-ingest` write to the database.
+`ask`, `ask-chains`, `recheck`, and `label-jobs` call or prepare a model call. Only `ask` and `ask-chains` write to the
+database.
 
     source .venv/bin/activate && set -a && source .env && set +a
     python3 scripts/subject_join.py candidates --cache /tmp/units.pkl
     python3 scripts/subject_join.py ask --cache /tmp/units.pkl --run 2026-12 --dry-run
     python3 scripts/subject_join.py ask --cache /tmp/units.pkl --run 2026-12 --sample 50
+    python3 scripts/subject_join.py ask-chains --cache /tmp/units.pkl --run 2026-12 --dry-run
     python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --sample 50 --judge llm --dry-run
 """
 from __future__ import annotations
@@ -385,75 +387,6 @@ def label_jobs(args) -> None:
     print(f"{write_jobs(args.folder, blocks, 'SUBJECT', 12000)} job files for {len(blocks)} subjects")
 
 
-def chain_jobs(args) -> None:
-    data = pickle.load(args.cache.open("rb"))
-    units, info, sp = data["units"], data["info"], data["sp"]
-    judged = {(int(r["unit_a"]), int(r["unit_b"])) for r in csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t")}
-    stored = stored_rows()
-    subs = join_units(len(units), llm_same_pairs(units, stored), [len(u) for u in units])
-    answered = chain_answered(units, stored)
-    rows, blocks, skipped = [], [], 0
-    for s in subs:
-        if len(s) < 3:
-            continue
-        s = sorted(s)
-        for x in range(len(s)):
-            for y in range(x + 1, len(s)):
-                a, b = s[x], s[y]
-                if frozenset((a, b)) in answered:
-                    skipped += 1
-                    continue
-                if (a, b) in judged:
-                    continue
-                pid = f"C{len(rows) + 1:05d}"
-                rows.append((pid, a, b))
-                blocks.append((pid, "A: " + unit_line([(info[m][0], sp.get(m, 0)) for m in units[a]]) +
-                               "\nB: " + unit_line([(info[m][0], sp.get(m, 0)) for m in units[b]])))
-    with (RESULTS / "chain_pairs_v1.tsv").open("w", newline="") as f:
-        w = csv.writer(f, delimiter="\t")
-        w.writerow(["pair_id", "unit_a", "unit_b"])
-        w.writerows(rows)
-    rng = random.Random(13)
-    rng.shuffle(blocks)
-    print(f"{skipped} chain pairs have an earlier chain answer and get no job")
-    print(f"{write_jobs(args.folder, blocks, 'PAIR', 12000)} job files for {len(blocks)} chain pairs")
-
-
-def read_answers(folder: Path, key: str = "pair") -> dict:
-    """Read folder/out/j*.out.jsonl. Return {id: (decision, confidence)} for valid lines."""
-    got = {}
-    for p in sorted((folder / "out").glob("j*.out.jsonl")):
-        for line in p.read_text(encoding="utf-8").splitlines():
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if obj.get("decision") in DECISIONS:
-                got[obj.get(key)] = (obj["decision"], obj.get("confidence", ""))
-    return got
-
-
-def chain_ingest(args) -> None:
-    """Store the answers of the chain task files in the table subject_pair_answers, with the question `chain`."""
-    from db import get_engine
-    from scripts.subject_answers import add_rows
-    units = pickle.load(args.cache.open("rb"))["units"]
-    answers = read_answers(args.folder)
-    pairs = list(csv.DictReader((RESULTS / "chain_pairs_v1.tsv").open(), delimiter="\t"))
-    rows = []
-    for r in pairs:
-        dec = answers.get(r["pair_id"])
-        if dec is None:
-            continue
-        a, b = ordered(unit_key(units[int(r["unit_a"])]), unit_key(units[int(r["unit_b"])]))
-        rows.append({"name_ids_a": a, "name_ids_b": b, "question": "chain", "decision": dec[0],
-                     "confidence": dec[1] if dec[1] in ("high", "low") else None})
-    with get_engine().begin() as conn:
-        added = add_rows(conn, rows, "job_folder")
-    print(f"chain answers {len(rows)} of {len(pairs)} pairs (same {sum(r['decision'] == 'same' for r in rows)}); "
-          f"{added} new rows in subject_pair_answers")
-
-
 LABELS = RESULTS.parent / "data" / "subject_labels_v1.tsv"
 
 
@@ -539,60 +472,98 @@ def pending_pairs(cand: list[dict], known: dict) -> list[dict]:
     return todo
 
 
-def answer_table_rows(units: list, cand: dict[str, dict], answers: dict[str, dict]) -> list[dict]:
-    """The rows for the table subject_pair_answers from the LLM answers of the join step.
-    cand: pair_id -> row of the candidate file. answers: pair_id -> answer line."""
+def answer_table_rows(units: list, cand: dict[str, dict], answers: dict[str, dict], question: str = "join") -> list[dict]:
+    """The rows for the table subject_pair_answers from the LLM answers.
+    cand: pair_id -> dict with unit_a, unit_b, and centre_distance (empty for a chain pair). answers: pair_id -> line."""
     rows = []
     for pid, a in answers.items():
         c = cand.get(pid)
         if c is None:
             continue
         x, y = ordered(unit_key(units[int(c["unit_a"])]), unit_key(units[int(c["unit_b"])]))
-        rows.append({"name_ids_a": x, "name_ids_b": y, "question": "join", "decision": a["decision"],
-                     "confidence": a.get("confidence"), "centre_distance": float(c["centre_distance"])})
+        dist = c.get("centre_distance")
+        rows.append({"name_ids_a": x, "name_ids_b": y, "question": question, "decision": a["decision"],
+                     "confidence": a.get("confidence"), "centre_distance": float(dist) if dist else None})
     return rows
 
 
+def chain_pairs(units: list, info: dict, sp: dict, judged: set, rows: list[dict]) -> list[dict]:
+    """The pairs of units inside each chain of 3 or more units that the `same` joins make, when no answer judged the
+    pair: no stored chain answer, no stored `different` answer, and not a candidate pair of the join step.
+    The pair ID holds the two unit indexes, so it stays the same when a stopped run starts again."""
+    subs = join_units(len(units), llm_same_pairs(units, rows), [len(u) for u in units])
+    answered = chain_answered(units, rows)
+    out = []
+    for s in sorted(sorted(s) for s in subs if len(s) >= 3):
+        for x in range(len(s)):
+            for y in range(x + 1, len(s)):
+                a, b = s[x], s[y]
+                if frozenset((a, b)) in answered or (a, b) in judged:
+                    continue
+                out.append({"pair_id": f"C{a}_{b}", "unit_a": str(a), "unit_b": str(b), "centre_distance": "",
+                            "names_a": unit_line([(info[m][0], sp.get(m, 0)) for m in units[a]]),
+                            "names_b": unit_line([(info[m][0], sp.get(m, 0)) for m in units[b]])})
+    return out
+
+
 def ask(args) -> None:
-    """Ask the LLM about each candidate pair with no stored answer, and store the answers in subject_pair_answers."""
-    from scripts.subject_pair_ask import BATCH_PAIRS, DEFAULT_LLM, JOIN_PROMPT, PROMPTS, ask_pairs, read_done
+    """Ask the LLM about each candidate pair of the join step with no stored answer, and store the answers."""
     if not args.cache:
         raise SystemExit("ask needs --cache: the unit file of the candidate run")
     units = pickle.load(args.cache.open("rb"))["units"]
     cand_rows = list(csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t"))
-    cand = {r["pair_id"]: r for r in cand_rows}
     todo = pending_pairs(cand_rows, known_answers(units, stored_rows()))
+    print(f"ask: {len(cand_rows)} candidate pairs, {len(todo)} with no stored answer")
+    ask_and_store(args, units, todo, "join")
+
+
+def ask_chains(args) -> None:
+    """Ask the LLM about each pair inside a chain of joins that no answer judged, and store the answers."""
+    if not args.cache:
+        raise SystemExit("ask-chains needs --cache: the unit file of the candidate run")
+    data = pickle.load(args.cache.open("rb"))
+    cand_rows = list(csv.DictReader((RESULTS / "join_candidates_v1.tsv").open(), delimiter="\t"))
+    judged = {(int(r["unit_a"]), int(r["unit_b"])) for r in cand_rows}
+    todo = chain_pairs(data["units"], data["info"], data["sp"], judged, stored_rows())
+    print(f"ask-chains: {len(todo)} pairs inside chains of joins with no answer")
+    ask_and_store(args, data["units"], todo, "chain")
+
+
+def ask_and_store(args, units: list, todo: list[dict], question: str) -> None:
+    """Ask the LLM about the pairs of `todo` (dicts with pair_id, unit_a, unit_b, names_a, names_b, centre_distance),
+    keep the raw answers in the run folder, and store all answers of the run in subject_pair_answers."""
+    from scripts.subject_pair_ask import BATCH_PAIRS, DEFAULT_LLM, PROMPTS, ask_pairs, read_done
+    prompt = PROMPT_OF[question]
     if args.sample:
         todo = todo[:args.sample]
-    out = RUNS / args.run / "answers_join.jsonl"
+    out = RUNS / args.run / f"answers_{question}.jsonl"
     asked = read_done(out)
     left = [r for r in todo if r["pair_id"] not in asked]
     calls = -(-len(left) // BATCH_PAIRS)
     chars = sum(len(r["names_a"]) + len(r["names_b"]) for r in left)
-    prompt_chars = len((PROMPTS / JOIN_PROMPT).read_text(encoding="utf-8"))
-    print(f"ask: {len(cand_rows)} candidate pairs, {len(todo)} with no stored answer, {len(left)} not asked in this "
-          f"run, {calls} calls, about {(chars + calls * prompt_chars) // 4:,} input tokens")
+    prompt_chars = len((PROMPTS / prompt).read_text(encoding="utf-8"))
+    print(f"{len(left)} pairs not asked in this run, prompt {prompt}, {calls} calls, about "
+          f"{(chars + calls * prompt_chars) // 4:,} input tokens")
     if args.dry_run:
         return
     if len(left) > args.max_pairs:
         raise SystemExit(f"{len(left)} pairs is more than --max-pairs {args.max_pairs}. Check the cost, then run "
                          f"again with a higher --max-pairs, or with --sample N.")
     model = args.model or DEFAULT_LLM
-    failed = ask_pairs([(r["pair_id"], r["names_a"], r["names_b"]) for r in left], out, "llm", model,
+    failed = ask_pairs([(r["pair_id"], r["names_a"], r["names_b"]) for r in left], out, "llm", model, prompt=prompt,
                        workers=args.workers, tries=args.tries, thinking=args.thinking) if left else 0
-    store_answers(units, cand, read_done(out), model)
+    store_answers(units, {r["pair_id"]: r for r in todo}, read_done(out), model, question, prompt)
     if failed:
         sys.exit(1)
 
 
-def store_answers(units: list, cand: dict, answers: dict, model: str) -> None:
+def store_answers(units: list, cand: dict, answers: dict, model: str, question: str, prompt: str) -> None:
     from db import get_engine
     from llm import model_id
     from scripts.subject_answers import add_rows
-    from scripts.subject_pair_ask import JOIN_PROMPT
-    rows = answer_table_rows(units, cand, answers)
+    rows = answer_table_rows(units, cand, answers, question)
     with get_engine().begin() as conn:
-        added = add_rows(conn, rows, JOIN_PROMPT.rsplit(".", 1)[0], model_id(conn, model))
+        added = add_rows(conn, rows, prompt.rsplit(".", 1)[0], model_id(conn, model))
     print(f"stored: {added} new rows in subject_pair_answers, from {len(rows)} answers of this run "
           f"(same {sum(r['decision'] == 'same' for r in rows)})")
 
@@ -670,7 +641,7 @@ def limit_table(pairs: list[dict], answers: dict[str, dict], limits: tuple = LIM
     return out
 
 
-PROMPT_OF = {"join": "join_v1.md", "chain": "chain_v1.md"}   # the default prompt of each question
+PROMPT_OF = {"join": "join_v1.md", "chain": "chain_v2.md"}   # the prompt of each question
 
 
 def answer_file_name(judge: str, thinking: str | None = None, prompt: str | None = None) -> str:
@@ -749,34 +720,34 @@ def recheck(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["candidates", "ask", "approach-a", "chain-ingest", "labels-ingest", "final", "compare", "subjects", "label-jobs", "chain-jobs", "recheck"])
+    ap.add_argument("command", choices=["candidates", "ask", "ask-chains", "approach-a", "labels-ingest", "final", "compare", "subjects", "label-jobs", "recheck"])
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--folder", type=Path)
     ap.add_argument("--max-dist", type=float, default=MAX_DIST)
     ap.add_argument("--relabels", type=Path)
-    ap.add_argument("--run", help="ask, recheck: the name of the run folder in runs/")
+    ap.add_argument("--run", help="ask, ask-chains, recheck: the name of the run folder in runs/")
     ap.add_argument("--max-pairs", type=int, default=MAX_PAIRS,
-                    help=f"ask: stop before a run of more pairs than this (default {MAX_PAIRS})")
-    ap.add_argument("--sample", type=int, help="ask: ask only N pairs. recheck: the count of stored pairs to draw")
+                    help=f"ask, ask-chains: stop before a run of more pairs than this (default {MAX_PAIRS})")
+    ap.add_argument("--sample", type=int, help="ask, ask-chains: ask only N pairs. recheck: the count of stored pairs to draw")
     ap.add_argument("--judge", choices=("llm", "decision"), default="llm", help="recheck: the model that answers")
-    ap.add_argument("--model", help="ask, recheck: the model name (default: the default of the judge)")
-    ap.add_argument("--workers", type=int, default=4, help="ask, recheck: calls at the same time (default 4)")
-    ap.add_argument("--tries", type=int, default=3, help="ask, recheck: calls for one request before it fails (default 3)")
-    ap.add_argument("--dry-run", action="store_true", help="ask, recheck: print the counts, call no model")
+    ap.add_argument("--model", help="ask, ask-chains, recheck: the model name (default: the default of the judge)")
+    ap.add_argument("--workers", type=int, default=4, help="ask, ask-chains, recheck: calls at the same time (default 4)")
+    ap.add_argument("--tries", type=int, default=3, help="ask, ask-chains, recheck: calls for one request before it fails (default 3)")
+    ap.add_argument("--dry-run", action="store_true", help="ask, ask-chains, recheck: print the counts, call no model")
     ap.add_argument("--thinking", choices=("low", "medium", "high"),
-                    help="ask, recheck --judge llm: the thinking level (default: the default of the model). "
+                    help="ask, ask-chains, recheck --judge llm: the thinking level (default: the default of the model). "
                          "Each level writes its own answer file")
     ap.add_argument("--question", choices=("join", "chain"), default="join",
                     help="recheck: draw the stored answers of this question (default join)")
-    ap.add_argument("--prompt", help="recheck: the prompt file in prompts/ (default: join_v1.md or chain_v1.md). "
+    ap.add_argument("--prompt", help="recheck: the prompt file in prompts/ (default: join_v1.md or chain_v2.md). "
                                      "A prompt that is not the default writes its own answer file")
     ap.add_argument("--seed", type=int, default=17, help="recheck: the seed of the random sample (default 17)")
     ap.add_argument("--exclude", nargs="+", help="recheck: do not draw the pairs of these earlier runs")
     args = ap.parse_args()
-    if args.command in ("recheck", "ask") and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
+    if args.command in ("recheck", "ask", "ask-chains") and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
         raise SystemExit(f"{args.command} needs --run with letters, digits, and the marks _ . - only")
-    {"candidates": build, "ask": ask, "approach-a": approach_a, "chain-ingest": chain_ingest, "labels-ingest": labels_ingest, "final": final, "compare": compare,
-     "subjects": subjects, "label-jobs": label_jobs, "chain-jobs": chain_jobs, "recheck": recheck}[args.command](args)
+    {"candidates": build, "ask": ask, "ask-chains": ask_chains, "approach-a": approach_a, "labels-ingest": labels_ingest, "final": final, "compare": compare,
+     "subjects": subjects, "label-jobs": label_jobs, "recheck": recheck}[args.command](args)
 
 
 if __name__ == "__main__":

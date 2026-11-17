@@ -70,7 +70,14 @@ python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --judge llm --t
 
 The first call draws the sample into `runs/<name>/pairs.tsv`: half `same` and half `different` answers. A stored row with the confidence `reused` is not drawn. Each later call asks the same pairs. The answers go to `answers_llm.jsonl` and `answers_decision.jsonl`. With `--thinking LEVEL`, the LLM uses that thinking level (`low`, `medium`, or `high`), and its answers go to `answers_llm-LEVEL.jsonl`. A stopped run continues with the same command.
 
-`label-jobs` and `chain-jobs` write task files for two more LLM steps: a clean label for each subject, and a check of the pairs inside long chains of joins. `chain-ingest` stores the chain answers in the table `subject_pair_answers` with the question `chain`. `chain-jobs` asks no pair with a chain answer or a `different` answer again.
+`ask-chains` is the chain guard. The `same` answers can connect units in a chain: A joins B, and B joins C, but nobody compared A and C. `ask-chains` asks the LLM about each pair inside a chain of 3 or more units that no answer judged, with the prompt `prompts/chain_v2.md`. That prompt has the rules of `join_v1.md` and one line about the chain. The answers go into the same table with the question `chain`. A `different` answer stops the join in `subjects`. Run it after `ask`, with the same options:
+
+```bash
+python3 scripts/subject_join.py ask-chains --cache <units.pkl> --run 2026-12 --dry-run
+python3 scripts/subject_join.py ask-chains --cache <units.pkl> --run 2026-12
+```
+
+`label-jobs` writes task files for one more LLM step: a clean label for each subject.
 
 ## Parent tags
 

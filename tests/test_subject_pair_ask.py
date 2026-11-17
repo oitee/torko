@@ -157,7 +157,7 @@ def test_a_different_answer_wins_over_a_same_answer_of_the_same_pair():
 
 
 def test_each_subject_prompt_has_the_rules_and_the_answer_format():
-    for name in ("join_v1.md", "chain_v1.md", "chain_v2.md"):
+    for name in ("join_v1.md", "chain_v2.md"):
         text = (PROMPTS / name).read_text(encoding="utf-8")
         assert "## Rules" in text and "## The answer" in text and "`answers`" in text
         assert rules_text(text).startswith("## The background")
