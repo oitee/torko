@@ -122,3 +122,33 @@ def test_the_llm_call_sends_the_thinking_level_only_when_one_is_given(monkeypatc
     assert sent[1]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
     with pytest.raises(ValueError):
         llm.generate("m", "system", "body", "key", {"type": "object"}, thinking="minimal")
+
+
+def test_a_pair_is_stored_in_byte_order():
+    from scripts.subject_answers import ordered
+    assert ordered("9", "10 12") == ("10 12", "9")
+    assert ordered("10 12", "9") == ("10 12", "9")
+    with pytest.raises(ValueError):
+        ordered("5", "5")
+
+
+def test_a_bad_row_never_goes_into_the_table():
+    from scripts.subject_answers import check_row
+    good = {"name_ids_a": "3 5", "name_ids_b": "9", "question": "join", "decision": "same", "confidence": "high"}
+    assert check_row(good) == []
+    assert check_row(dict(good, name_ids_a="5 3"))                  # not sorted
+    assert check_row(dict(good, name_ids_a="3 x"))                  # not a name ID
+    assert check_row(dict(good, name_ids_b="3 5"))                  # the same group twice
+    assert check_row(dict(good, question="label"))
+    assert check_row(dict(good, decision="maybe"))
+    assert check_row(dict(good, confidence="reused"))
+    assert check_row(dict(good, confidence=None)) == []
+
+
+def test_a_different_answer_wins_over_a_same_answer_of_the_same_pair():
+    from scripts.subject_answers import decisions
+    rows = [{"name_ids_a": "1", "name_ids_b": "2", "decision": "same"},
+            {"name_ids_a": "1", "name_ids_b": "2", "decision": "different"},
+            {"name_ids_a": "1", "name_ids_b": "2", "decision": "same"},
+            {"name_ids_a": "3", "name_ids_b": "4", "decision": "same"}]
+    assert decisions(rows) == {frozenset(("1", "2")): "different", frozenset(("3", "4")): "same"}
