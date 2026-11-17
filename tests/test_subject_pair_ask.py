@@ -161,3 +161,36 @@ def test_each_subject_prompt_has_the_rules_and_the_answer_format():
         text = (PROMPTS / name).read_text(encoding="utf-8")
         assert "## Rules" in text and "## The answer" in text and "`answers`" in text
         assert rules_text(text).startswith("## The background")
+
+
+def test_a_full_label_answer_in_the_order_of_the_request_passes_and_is_cleaned():
+    from scripts.subject_label_ask import check_labels
+    rows, problems = check_labels([{"subject": "S1", "label": "  Sugarcane  farmers' arrears "},
+                                   {"subject": "S2", "label": "GST compensation to states"}], ["S1", "S2"])
+    assert problems == [] and rows[0]["label"] == "Sugarcane farmers' arrears"
+
+
+@pytest.mark.parametrize("answers", [
+    [{"subject": "S1", "label": "A"}],                                            # a subject is missing
+    [{"subject": "S2", "label": "A"}, {"subject": "S1", "label": "B"}],           # another order
+    [{"subject": "S1", "label": "  "}, {"subject": "S2", "label": "B"}],          # an empty label
+    [{"subject": "S1", "label": "x" * 81}, {"subject": "S2", "label": "B"}],      # too long
+    [{"subject": "S1", "label": "A\tB"}, {"subject": "S2", "label": "B"}],        # a tab
+    [{"subject": "S1", "label": "A\nB"}, {"subject": "S2", "label": "B"}],        # a line break
+])
+def test_a_bad_label_answer_is_asked_again(answers):
+    from scripts.subject_label_ask import check_labels
+    assert check_labels(answers, ["S1", "S2"])[1]
+
+
+def test_the_label_prompt_has_the_rules_and_the_answer_format():
+    from scripts.subject_label_ask import LABEL_PROMPT, subject_block
+    text = (PROMPTS / LABEL_PROMPT).read_text(encoding="utf-8")
+    assert "## A good label" in text and "## The answer" in text and "`labels`" in text
+    assert subject_block("S1", "Dues (3)") == "<<<SUBJECT S1>>>\nNames: Dues (3)\n<<<END S1>>>\n"
+
+
+def test_read_done_reads_another_id_field(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    path.write_text(json.dumps({"subject": "S1", "label": "A"}) + "\n")
+    assert read_done(path, "subject") == {"S1": {"subject": "S1", "label": "A"}}

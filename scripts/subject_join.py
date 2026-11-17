@@ -34,6 +34,9 @@ Subcommands:
   compare     Score approach A (each limit t) and approach C on the labelled candidate pairs of
               tags/subject_groups/eval/ (join_labels_A.tsv, join_labels_B.tsv). Gold = pairs where both labels agree.
               Each gold pair counts for the candidate pairs of its distance band of 0.02.
+  recheck-labels  Ask the LLM again for the label of a sample of subjects with a stored label (prompt
+              prompts/label_v1.md), and print the old and the new label side by side, for a person to read.
+              --run NAME, --sample N (at the first call), --seed, --dry-run.
   recheck     Ask a model again about a sample of stored answers (--question join or chain), and compare. --run NAME names the run folder
               runs/NAME/. The first call draws the sample (--sample N, half `same` and half `different`) into
               runs/NAME/pairs.tsv. Each later call asks the same pairs. --judge llm or --judge decision chooses the
@@ -76,10 +79,10 @@ JOB_BYTES = 14000
 DECISIONS = ("same", "different")
 
 
-def unit_line(names: list) -> str:
-    """names: list of (name, speeches), most speeches first. Show at most SHOW_NAMES names."""
-    shown = "; ".join(f"{n} ({s})" for n, s in names[:SHOW_NAMES])
-    more = len(names) - SHOW_NAMES
+def unit_line(names: list, show: int = SHOW_NAMES) -> str:
+    """names: list of (name, speeches), most speeches first. Show at most `show` names."""
+    shown = "; ".join(f"{n} ({s})" for n, s in names[:show])
+    more = len(names) - show
     return shown + (f"; (+{more} more names)" if more > 0 else "")
 
 
@@ -592,7 +595,7 @@ def stored_sample(rows: dict[str, list[dict]], n: int, seed: int = 17, exclude: 
     return out
 
 
-def name_lines(conn, keys: set[str]) -> dict[str, str]:
+def name_lines(conn, keys: set[str], show: int = SHOW_NAMES) -> dict[str, str]:
     """Unit key (entity name IDs joined by spaces) -> the name line of the unit, as the join step shows it.
     A unit with a name ID that the database no longer holds gets no line."""
     from sqlalchemy import text
@@ -607,7 +610,7 @@ def name_lines(conn, keys: set[str]) -> dict[str, str]:
     for k in keys:
         members = [int(x) for x in k.split()]
         if all(m in found for m in members):
-            out[k] = unit_line(sorted((found[m] for m in members), key=lambda x: (-x[1], x[0])))
+            out[k] = unit_line(sorted((found[m] for m in members), key=lambda x: (-x[1], x[0])), show)
     return out
 
 
@@ -718,9 +721,50 @@ def recheck(args) -> None:
                   f"new {new['decision']} ({extra})\n      A: {d['names_a'][:160]}\n      B: {d['names_b'][:160]}")
 
 
+def recheck_labels(args) -> None:
+    """Ask the LLM again for the label of a sample of subjects with a stored label, and print both labels side by
+    side. A label is free text, so a person reads the pairs. It writes only into its run folder."""
+    from scripts.subject_label_ask import SHOW_NAMES as LABEL_NAMES, ask_labels
+    from scripts.subject_pair_ask import DEFAULT_LLM, read_done
+    run = RUNS / args.run
+    path = run / "label_subjects.tsv"
+    if not path.exists():
+        if not args.sample:
+            raise SystemExit(f"{path} does not exist. Give --sample N to draw the subjects.")
+        from db import get_engine
+        stored = [r for r in csv.DictReader(LABELS.open(), delimiter="\t")
+                  if r["source"] == "llm" and len(r["name_ids"].split()) >= 2]
+        drawn = random.Random(args.seed).sample(stored, min(len(stored), args.sample * 2))
+        with get_engine().connect() as conn:
+            lines = name_lines(conn, {r["name_ids"] for r in drawn}, LABEL_NAMES)
+        keep = [r for r in drawn if r["name_ids"] in lines][:args.sample]
+        run.mkdir(parents=True, exist_ok=True)
+        with path.open("w", newline="") as f:
+            w = csv.writer(f, delimiter="\t")
+            w.writerow(["subject_id", "name_ids", "stored_label", "names"])
+            for i, r in enumerate(keep, 1):
+                w.writerow([f"L{i:04d}", r["name_ids"], r["label"], lines[r["name_ids"]]])
+        print(f"drew {len(keep)} subjects with a stored label -> {path}")
+    subjects = list(csv.DictReader(path.open(), delimiter="\t"))
+    out = run / "labels_llm.jsonl"
+    todo = [s for s in subjects if s["subject_id"] not in read_done(out, "subject")]
+    print(f"recheck-labels: {len(subjects)} subjects, {len(todo)} with no new label")
+    if not args.dry_run and todo:
+        ask_labels([(s["subject_id"], s["names"]) for s in todo], out, args.model or DEFAULT_LLM,
+                   args.workers, args.tries, args.thinking)
+    new = read_done(out, "subject")
+    equal = sum(new[s["subject_id"]]["label"].casefold() == s["stored_label"].casefold()
+                for s in subjects if s["subject_id"] in new)
+    print(f"\n{equal} of {len(new)} new labels are the same text as the stored label (no case)")
+    for s in subjects:
+        if s["subject_id"] in new:
+            print(f"  {s['subject_id']}  old: {s['stored_label']}\n         new: {new[s['subject_id']]['label']}\n"
+                  f"         names: {s['names'][:150]}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["candidates", "ask", "ask-chains", "approach-a", "labels-ingest", "final", "compare", "subjects", "label-jobs", "recheck"])
+    ap.add_argument("command", choices=["candidates", "ask", "ask-chains", "approach-a", "labels-ingest", "final", "compare", "subjects", "label-jobs", "recheck", "recheck-labels"])
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--folder", type=Path)
     ap.add_argument("--max-dist", type=float, default=MAX_DIST)
@@ -744,10 +788,11 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=17, help="recheck: the seed of the random sample (default 17)")
     ap.add_argument("--exclude", nargs="+", help="recheck: do not draw the pairs of these earlier runs")
     args = ap.parse_args()
-    if args.command in ("recheck", "ask", "ask-chains") and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
+    if args.command in ("recheck", "recheck-labels", "ask", "ask-chains") and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
         raise SystemExit(f"{args.command} needs --run with letters, digits, and the marks _ . - only")
     {"candidates": build, "ask": ask, "ask-chains": ask_chains, "approach-a": approach_a, "labels-ingest": labels_ingest, "final": final, "compare": compare,
-     "subjects": subjects, "label-jobs": label_jobs, "recheck": recheck}[args.command](args)
+     "subjects": subjects, "label-jobs": label_jobs, "recheck": recheck,
+     "recheck-labels": recheck_labels}[args.command](args)
 
 
 if __name__ == "__main__":

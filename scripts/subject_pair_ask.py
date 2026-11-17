@@ -88,12 +88,50 @@ def check_decision_answer(pid: str, probs: dict[str, float]) -> tuple[dict, list
     return {"pair": pid, "decision": "same" if p_same >= SAME_P else "different", "p_same": p_same}, problems
 
 
-def read_done(path: Path) -> dict[str, dict]:
-    """The answer lines of an answer file: pair ID -> row. A missing file gives an empty dict."""
+def read_done(path: Path, key: str = "pair") -> dict[str, dict]:
+    """The answer lines of an answer file: item ID (the field `key`) -> row. A missing file gives an empty dict."""
     if not path.exists():
         return {}
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return {r["pair"]: r for r in rows}
+    return {r[key]: r for r in rows}
+
+
+def llm_batches(batches_: list[list], out: Path, model: str, prompt_text: str, schema: dict, list_key: str,
+                body_of, check, extra: dict, workers: int = 4, tries: int = 3,
+                thinking: str | None = None) -> tuple[list, dict]:
+    """Ask the LLM once for each batch, check the answer, and append each good answer row to `out` as a JSON line.
+    body_of(batch) -> request text. check(answer list, batch) -> (rows, problems). A batch whose answer fails the
+    checks after `tries` calls writes nothing. Returns ([(batch, problems)] of the failed batches, token counts)."""
+    from llm import ApiError, api_key, generate
+    key = api_key()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+    tokens = {"input": 0, "output": 0, "thinking": 0}
+    if thinking:
+        extra = dict(extra, thinking=thinking)
+
+    def one(batch):
+        problems = []
+        for _ in range(tries):
+            try:
+                answer, used = generate(model, prompt_text, body_of(batch), key, schema, thinking=thinking)
+            except (ApiError, ValueError) as e:
+                problems = [str(e)]
+                continue
+            with lock:
+                for k in tokens:
+                    tokens[k] += used.get(k) or 0
+            rows, problems = check(answer.get(list_key, []), batch)
+            if not problems:
+                with lock, out.open("a", encoding="utf-8") as f:
+                    for r in rows:
+                        f.write(json.dumps(dict(r, **extra), ensure_ascii=False) + "\n")
+                return None
+        return batch, problems
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        failed = [r for r in pool.map(one, batches_) if r is not None]
+    return failed, tokens
 
 
 def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: str, prompt: str = JOIN_PROMPT,
@@ -116,29 +154,14 @@ def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: s
                 f.write(json.dumps(dict(r, judge=judge, model=model, prompt=prompt_version, **extra)) + "\n")
 
     if judge == "llm":
-        from llm import ApiError, api_key, generate
-        key = api_key()
-
-        def one(batch):
-            ids = [p[0] for p in batch]
-            body = "\n".join(pair_block(*p) for p in batch)
-            problems = []
-            for _ in range(tries):
-                try:
-                    answer, used = generate(model, prompt_text, body, key, ANSWER_SCHEMA, thinking=thinking)
-                except (ApiError, ValueError) as e:
-                    problems = [str(e)]
-                    continue
-                with lock:
-                    for k in tokens:
-                        tokens[k] += used.get(k) or 0
-                rows, problems = check_llm_answers(answer.get("answers", []), ids)
-                if not problems:
-                    write(rows)
-                    return []
-            return [(i, problems) for i in ids]
-        units = batches(todo, BATCH_PAIRS)
+        failed_batches, tokens = llm_batches(
+            batches(todo, BATCH_PAIRS), out, model, prompt_text, ANSWER_SCHEMA, "answers",
+            lambda batch: "\n".join(pair_block(*p) for p in batch),
+            lambda answers, batch: check_llm_answers(answers, [p[0] for p in batch]),
+            {"judge": judge, "model": model, "prompt": prompt_version}, workers, tries, thinking)
+        failed = [(p[0], problems) for batch, problems in failed_batches for p in batch]
     elif judge == "decision":
+        failed = []
         if thinking:
             raise ValueError("the decision model has no thinking level")
         from decision_model import DecisionError, api_key, choice_probabilities, decide
@@ -160,14 +183,12 @@ def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: s
                     write([row])
                     return []
             return [(pid, problems)]
-        units = todo
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for result in pool.map(one, todo):
+                failed += result
     else:
         raise ValueError(f"unknown judge {judge!r}")
 
-    failed = []
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        for result in pool.map(one, units):
-            failed += result
     for pid, problems in failed[:10]:
         print(f"  {pid}: NO ANSWER after {tries} tries. {'; '.join(problems[:2])}", flush=True)
     line = f"{judge} {model}{f' thinking {thinking}' if thinking else ''}: {len(todo) - len(failed)} of {len(todo)} pairs answered, {len(done)} answered before"
