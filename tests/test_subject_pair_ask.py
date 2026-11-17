@@ -79,3 +79,19 @@ def test_agreement_counts_each_stored_class_and_lists_each_difference():
     counts, differ = agreement(pairs, answers)
     assert counts == {("same", "high"): (2, 1), ("different", "low"): (1, 1)}
     assert [d["pair_id"] for d in differ] == ["R2"]
+
+
+def test_the_sample_leaves_out_the_pairs_of_an_earlier_run():
+    rows = {"same": [{"name_ids_a": str(i), "name_ids_b": "x", "confidence": "high"} for i in range(4)],
+            "different": [{"name_ids_a": str(i), "name_ids_b": "y", "confidence": "high"} for i in range(4)]}
+    drawn = stored_sample(rows, 8, exclude={frozenset(("0", "x")), frozenset(("1", "y"))})
+    keys = {frozenset((r["name_ids_a"], r["name_ids_b"])) for r in drawn}
+    assert len(drawn) == 6 and frozenset(("0", "x")) not in keys and frozenset(("1", "y")) not in keys
+
+
+def test_the_limit_table_counts_the_kept_answers_of_each_stored_decision():
+    from scripts.subject_join import limit_table
+    pairs = [{"pair_id": "R1", "stored_decision": "same"}, {"pair_id": "R2", "stored_decision": "different"},
+             {"pair_id": "R3", "stored_decision": "same"}]
+    answers = {"R1": {"p_same": 0.9}, "R2": {"p_same": 0.6}, "R3": {"decision": "same"}}
+    assert limit_table(pairs, answers, (0.5, 0.7)) == [(0.5, 1, 1, 0, 2), (0.7, 2, 1, 1, 2)]

@@ -681,18 +681,22 @@ def final(args) -> None:
 # ---------- recheck: ask a model again about stored answers ----------
 
 RUNS = RESULTS.parent / "runs"
+LIMITS = (0.5, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9)
 PAIR_COLUMNS = ["pair_id", "source", "name_ids_a", "name_ids_b", "stored_decision", "stored_confidence",
                 "names_a", "names_b"]
 
 
-def stored_sample(rows: dict[str, list[dict]], n: int, seed: int = 17) -> list[dict]:
+def stored_sample(rows: dict[str, list[dict]], n: int, seed: int = 17, exclude: set | None = None) -> list[dict]:
     """rows: decision -> stored rows. Draw n rows, half of each decision. A row with a confidence that is not
-    `high` or `low` (for example `reused`) is not drawn, because its stored answer is not known in full."""
+    `high` or `low` (for example `reused`) is not drawn, because its stored answer is not known in full.
+    exclude: pairs of name ID keys, as frozensets, that are not drawn, for example the pairs of an earlier run."""
     from scripts.subject_pair_ask import CONFIDENCES
     rng = random.Random(seed)
+    exclude = exclude or set()
     out = []
     for i, decision in enumerate(DECISIONS):
-        pool = [r for r in rows.get(decision, []) if r.get("confidence") in CONFIDENCES]
+        pool = [r for r in rows.get(decision, []) if r.get("confidence") in CONFIDENCES
+                and frozenset((r.get("name_ids_a"), r.get("name_ids_b"))) not in exclude]
         take = n // 2 + (n % 2 if i == 0 else 0)
         out += [dict(r, stored_decision=decision) for r in rng.sample(pool, min(take, len(pool)))]
     return out
@@ -734,6 +738,19 @@ def agreement(pairs: list[dict], answers: dict[str, dict]) -> tuple[dict, list[d
     return counts, differ
 
 
+def limit_table(pairs: list[dict], answers: dict[str, dict], limits: tuple = LIMITS) -> list[tuple]:
+    """For each limit: (limit, equal answers, stored `same` kept, stored `different` kept, pairs with an answer).
+    The answer is `same` when its probability of `same` is at least the limit. Answers with no probability are skipped."""
+    asked = [(p, answers[p["pair_id"]]["p_same"]) for p in pairs
+             if "p_same" in answers.get(p["pair_id"], {})]
+    out = []
+    for t in limits:
+        same = sum(1 for p, ps in asked if p["stored_decision"] == "same" and ps >= t)
+        diff = sum(1 for p, ps in asked if p["stored_decision"] == "different" and ps < t)
+        out.append((t, same + diff, same, diff, len(asked)))
+    return out
+
+
 def recheck(args) -> None:
     from scripts.subject_pair_ask import BATCH_PAIRS, DEFAULT_LLM, JOIN_PROMPT, PROMPTS, ask_pairs, read_done
     run = RUNS / args.run
@@ -744,7 +761,11 @@ def recheck(args) -> None:
         from db import get_engine
         stored = {"same": list(csv.DictReader(JOINS.open(), delimiter="\t")),
                   "different": list(csv.DictReader(DIFFERENTS.open(), delimiter="\t"))}
-        drawn = stored_sample(stored, args.sample * 2)
+        exclude = set()
+        for other in args.exclude or []:
+            exclude |= {frozenset((r["name_ids_a"], r["name_ids_b"]))
+                        for r in csv.DictReader((RUNS / other / "pairs.tsv").open(), delimiter="\t")}
+        drawn = stored_sample(stored, args.sample * 2, args.seed, exclude)
         with get_engine().connect() as conn:
             lines = name_lines(conn, {r[k] for r in drawn for k in ("name_ids_a", "name_ids_b")})
         drawn = [r for r in drawn if r["name_ids_a"] in lines and r["name_ids_b"] in lines]
@@ -778,6 +799,11 @@ def recheck(args) -> None:
         counts, differ = agreement(pairs, read_done(path))
         n, eq = sum(c[0] for c in counts.values()), sum(c[1] for c in counts.values())
         print(f"\n{path.name}: {eq} of {n} answers equal the stored answer")
+        table = limit_table(pairs, read_done(path))
+        if table and table[0][4]:
+            print("  limit  equal  stored same kept  stored different kept")
+            for t, eq_t, s, d, n_t in table:
+                print(f"  {t:5}  {eq_t:3} of {n_t}  {s:5}  {d:5}")
         for key in sorted(counts):
             print(f"  stored {key[0]:9} {key[1]:4}: {counts[key][1]} of {counts[key][0]} equal")
         for d in differ:
@@ -801,6 +827,8 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=4, help="recheck: calls at the same time (default 4)")
     ap.add_argument("--tries", type=int, default=3, help="recheck: calls for one request before it fails (default 3)")
     ap.add_argument("--dry-run", action="store_true", help="recheck: print the counts, call no model")
+    ap.add_argument("--seed", type=int, default=17, help="recheck: the seed of the random sample (default 17)")
+    ap.add_argument("--exclude", nargs="+", help="recheck: do not draw the pairs of these earlier runs")
     args = ap.parse_args()
     if args.command == "recheck" and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
         raise SystemExit("recheck needs --run with letters, digits, and the marks _ . - only")
