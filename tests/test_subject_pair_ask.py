@@ -1,0 +1,81 @@
+import json
+
+import pytest
+
+from scripts.subject_join import agreement, stored_sample
+from scripts.subject_pair_ask import (JOIN_PROMPT, PROMPTS, batches, check_decision_answer, check_llm_answers,
+                                      pair_block, read_done, rules_text)
+
+
+def test_a_pair_block_holds_the_id_and_both_groups():
+    assert pair_block("R0001", "Dues (3)", "Arrears (2)") == "<<<PAIR R0001>>>\nA: Dues (3)\nB: Arrears (2)\n<<<END R0001>>>\n"
+
+
+def test_batches_keep_the_order_and_the_last_short_batch():
+    assert batches([1, 2, 3, 4, 5], 2) == [[1, 2], [3, 4], [5]]
+
+
+def test_a_full_llm_answer_in_the_order_of_the_request_passes():
+    rows, problems = check_llm_answers([{"pair": "R1", "decision": "same", "confidence": "high"},
+                                        {"pair": "R2", "decision": "different", "confidence": "low"}], ["R1", "R2"])
+    assert problems == [] and [r["decision"] for r in rows] == ["same", "different"]
+
+
+@pytest.mark.parametrize("answers", [
+    [{"pair": "R1", "decision": "same", "confidence": "high"}],                                   # a pair is missing
+    [{"pair": "R2", "decision": "same", "confidence": "high"},
+     {"pair": "R1", "decision": "same", "confidence": "high"}],                                   # another order
+    [{"pair": "R1", "decision": "same", "confidence": "high"},
+     {"pair": "R9", "decision": "same", "confidence": "high"}],                                   # an unknown pair
+    [{"pair": "R1", "decision": "maybe", "confidence": "high"},
+     {"pair": "R2", "decision": "same", "confidence": "high"}],                                   # an unknown decision
+    [{"pair": "R1", "decision": "same", "confidence": "medium"},
+     {"pair": "R2", "decision": "same", "confidence": "high"}],                                   # an unknown confidence
+])
+def test_a_bad_llm_answer_is_asked_again(answers):
+    _, problems = check_llm_answers(answers, ["R1", "R2"])
+    assert problems
+
+
+def test_the_decision_model_says_same_from_half_the_probability():
+    row, problems = check_decision_answer("R1", {"same": 0.5, "different": 0.5})
+    assert problems == [] and row == {"pair": "R1", "decision": "same", "p_same": 0.5}
+    row, _ = check_decision_answer("R1", {"same": 0.12, "different": 0.88})
+    assert row["decision"] == "different"
+
+
+def test_probabilities_that_do_not_add_up_to_one_are_asked_again():
+    _, problems = check_decision_answer("R1", {"same": 0.3, "different": 0.3})
+    assert problems
+
+
+def test_the_rules_for_the_decision_model_leave_out_the_answer_format():
+    rules = rules_text((PROMPTS / JOIN_PROMPT).read_text(encoding="utf-8"))
+    assert rules.startswith("## The background") and "## Rules" in rules and "## The answer" not in rules
+
+
+def test_read_done_gives_the_last_line_of_each_pair_and_accepts_a_missing_file(tmp_path):
+    path = tmp_path / "answers.jsonl"
+    assert read_done(path) == {}
+    path.write_text(json.dumps({"pair": "R1", "decision": "same"}) + "\n\n" + json.dumps({"pair": "R2", "decision": "different"}) + "\n")
+    assert set(read_done(path)) == {"R1", "R2"}
+
+
+def test_the_sample_takes_half_of_each_decision_and_never_a_reused_row():
+    rows = {"same": [{"name_ids_a": str(i), "confidence": "reused" if i < 50 else "high"} for i in range(100)],
+            "different": [{"name_ids_a": str(i), "confidence": "low"} for i in range(100)]}
+    drawn = stored_sample(rows, 10)
+    assert sum(r["stored_decision"] == "same" for r in drawn) == 5
+    assert all(r["confidence"] != "reused" for r in drawn)
+    assert drawn == stored_sample(rows, 10)
+
+
+def test_agreement_counts_each_stored_class_and_lists_each_difference():
+    pairs = [{"pair_id": "R1", "stored_decision": "same", "stored_confidence": "high"},
+             {"pair_id": "R2", "stored_decision": "same", "stored_confidence": "high"},
+             {"pair_id": "R3", "stored_decision": "different", "stored_confidence": "low"},
+             {"pair_id": "R4", "stored_decision": "different", "stored_confidence": "low"}]
+    answers = {"R1": {"decision": "same"}, "R2": {"decision": "different"}, "R3": {"decision": "different"}}
+    counts, differ = agreement(pairs, answers)
+    assert counts == {("same", "high"): (2, 1), ("different", "low"): (1, 1)}
+    assert [d["pair_id"] for d in differ] == ["R2"]

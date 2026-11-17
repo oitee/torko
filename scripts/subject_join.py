@@ -32,10 +32,16 @@ Subcommands:
   compare     Score approach A (each limit t) and approach C on the labelled candidate pairs of
               tags/subject_groups/eval/ (join_labels_A.tsv, join_labels_B.tsv). Gold = pairs where both labels agree.
               Each gold pair counts for the candidate pairs of its distance band of 0.02.
-It reads the database only. It calls no model and writes nothing to the database.
+  recheck     Ask a model again about a sample of stored answers (data/joins_v1.tsv and data/join_differents_v1.tsv),
+              and compare. --run NAME names the run folder runs/NAME/, which git ignores. The first call draws the
+              sample (--sample N, half `same` and half `different`) into runs/NAME/pairs.tsv. Each later call asks the
+              same pairs. --judge llm or --judge decision chooses the model. --dry-run prints the counts and calls
+              no model. The command never changes a stored answer.
+It reads the database only. Only `recheck` calls a model, and it writes only into its run folder.
 
     source .venv/bin/activate && set -a && source .env && set +a
     python3 scripts/subject_join.py candidates --cache /tmp/units.pkl
+    python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --sample 50 --judge llm --dry-run
 """
 from __future__ import annotations
 
@@ -44,6 +50,7 @@ import csv
 import json
 import pickle
 import random
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -671,16 +678,134 @@ def final(args) -> None:
     print("subjects by label source:", dict(counts))
 
 
+# ---------- recheck: ask a model again about stored answers ----------
+
+RUNS = RESULTS.parent / "runs"
+PAIR_COLUMNS = ["pair_id", "source", "name_ids_a", "name_ids_b", "stored_decision", "stored_confidence",
+                "names_a", "names_b"]
+
+
+def stored_sample(rows: dict[str, list[dict]], n: int, seed: int = 17) -> list[dict]:
+    """rows: decision -> stored rows. Draw n rows, half of each decision. A row with a confidence that is not
+    `high` or `low` (for example `reused`) is not drawn, because its stored answer is not known in full."""
+    from scripts.subject_pair_ask import CONFIDENCES
+    rng = random.Random(seed)
+    out = []
+    for i, decision in enumerate(DECISIONS):
+        pool = [r for r in rows.get(decision, []) if r.get("confidence") in CONFIDENCES]
+        take = n // 2 + (n % 2 if i == 0 else 0)
+        out += [dict(r, stored_decision=decision) for r in rng.sample(pool, min(take, len(pool)))]
+    return out
+
+
+def name_lines(conn, keys: set[str]) -> dict[str, str]:
+    """Unit key (entity name IDs joined by spaces) -> the name line of the unit, as the join step shows it.
+    A unit with a name ID that the database no longer holds gets no line."""
+    from sqlalchemy import text
+    ids = sorted({int(x) for k in keys for x in k.split()})
+    rows = conn.execute(text("""
+        SELECT e.id, e.name, count(DISTINCT s.speech_id)
+        FROM entity_names e
+        LEFT JOIN speech_items s ON s.entity_name_id = e.id AND s.kept AND s.source IN ('llm', 'dictionary')
+        WHERE e.id = ANY(:ids) GROUP BY e.id, e.name"""), {"ids": ids}).fetchall()
+    found = {r[0]: (r[1], r[2]) for r in rows}
+    out = {}
+    for k in keys:
+        members = [int(x) for x in k.split()]
+        if all(m in found for m in members):
+            out[k] = unit_line(sorted((found[m] for m in members), key=lambda x: (-x[1], x[0])))
+    return out
+
+
+def agreement(pairs: list[dict], answers: dict[str, dict]) -> tuple[dict, list[dict]]:
+    """Compare the stored decision of each pair with the new answer. Return the counts for each stored decision and
+    confidence, as (pairs with a new answer, equal answers), and the pairs with a different answer."""
+    counts, differ = {}, []
+    for p in pairs:
+        a = answers.get(p["pair_id"])
+        if a is None:
+            continue
+        key = (p["stored_decision"], p["stored_confidence"])
+        n, eq = counts.get(key, (0, 0))
+        same = a["decision"] == p["stored_decision"]
+        counts[key] = (n + 1, eq + same)
+        if not same:
+            differ.append(dict(p, new=a))
+    return counts, differ
+
+
+def recheck(args) -> None:
+    from scripts.subject_pair_ask import BATCH_PAIRS, DEFAULT_LLM, JOIN_PROMPT, PROMPTS, ask_pairs, read_done
+    run = RUNS / args.run
+    pairs_path = run / "pairs.tsv"
+    if not pairs_path.exists():
+        if not args.sample:
+            raise SystemExit(f"{pairs_path} does not exist. Give --sample N to draw the pairs.")
+        from db import get_engine
+        stored = {"same": list(csv.DictReader(JOINS.open(), delimiter="\t")),
+                  "different": list(csv.DictReader(DIFFERENTS.open(), delimiter="\t"))}
+        drawn = stored_sample(stored, args.sample * 2)
+        with get_engine().connect() as conn:
+            lines = name_lines(conn, {r[k] for r in drawn for k in ("name_ids_a", "name_ids_b")})
+        drawn = [r for r in drawn if r["name_ids_a"] in lines and r["name_ids_b"] in lines]
+        keep = []
+        for decision in DECISIONS:
+            want = (args.sample + 1) // 2 if decision == DECISIONS[0] else args.sample // 2
+            keep += [r for r in drawn if r["stored_decision"] == decision][:want]
+        run.mkdir(parents=True, exist_ok=True)
+        with pairs_path.open("w", newline="") as f:
+            w = csv.writer(f, delimiter="\t")
+            w.writerow(PAIR_COLUMNS)
+            for i, r in enumerate(keep, 1):
+                w.writerow([f"R{i:04d}", "joins_v1" if r["stored_decision"] == "same" else "join_differents_v1",
+                            r["name_ids_a"], r["name_ids_b"], r["stored_decision"], r["confidence"],
+                            lines[r["name_ids_a"]], lines[r["name_ids_b"]]])
+        print(f"drew {len(keep)} stored pairs -> {pairs_path}")
+    pairs = list(csv.DictReader(pairs_path.open(), delimiter="\t"))
+    out = run / f"answers_{args.judge}.jsonl"
+    todo = [p for p in pairs if p["pair_id"] not in read_done(out)]
+    chars = sum(len(p["names_a"]) + len(p["names_b"]) for p in todo)
+    prompt_chars = len((PROMPTS / JOIN_PROMPT).read_text(encoding="utf-8"))
+    calls = -(-len(todo) // BATCH_PAIRS) if args.judge == "llm" else len(todo)
+    print(f"recheck: {len(pairs)} pairs, {len(todo)} with no {args.judge} answer, {calls} calls, about "
+          f"{(chars + calls * prompt_chars) // 4:,} input tokens")
+    if not args.dry_run and todo:
+        from decision_model import MODEL
+        model = args.model or (DEFAULT_LLM if args.judge == "llm" else MODEL)
+        ask_pairs([(p["pair_id"], p["names_a"], p["names_b"]) for p in todo], out, args.judge, model,
+                  workers=args.workers, tries=args.tries)
+    for path in sorted(run.glob("answers_*.jsonl")):
+        counts, differ = agreement(pairs, read_done(path))
+        n, eq = sum(c[0] for c in counts.values()), sum(c[1] for c in counts.values())
+        print(f"\n{path.name}: {eq} of {n} answers equal the stored answer")
+        for key in sorted(counts):
+            print(f"  stored {key[0]:9} {key[1]:4}: {counts[key][1]} of {counts[key][0]} equal")
+        for d in differ:
+            new = d["new"]
+            extra = f"p_same {new['p_same']}" if "p_same" in new else new.get("confidence", "")
+            print(f"  {d['pair_id']} stored {d['stored_decision']} ({d['stored_confidence']}), "
+                  f"new {new['decision']} ({extra})\n      A: {d['names_a'][:160]}\n      B: {d['names_b'][:160]}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["candidates", "jobs", "approach-a", "ingest", "export-joins", "chain-ingest", "labels-ingest", "final", "compare", "subjects", "label-jobs", "chain-jobs"])
+    ap.add_argument("command", choices=["candidates", "jobs", "approach-a", "ingest", "export-joins", "chain-ingest", "labels-ingest", "final", "compare", "subjects", "label-jobs", "chain-jobs", "recheck"])
     ap.add_argument("--cache", type=Path)
     ap.add_argument("--folder", type=Path)
     ap.add_argument("--max-dist", type=float, default=MAX_DIST)
     ap.add_argument("--relabels", type=Path)
+    ap.add_argument("--run", help="recheck: the name of the run folder in runs/")
+    ap.add_argument("--sample", type=int, help="recheck: the count of stored pairs to draw, at the first call")
+    ap.add_argument("--judge", choices=("llm", "decision"), default="llm", help="recheck: the model that answers")
+    ap.add_argument("--model", help="recheck: the model name (default: the default of the judge)")
+    ap.add_argument("--workers", type=int, default=4, help="recheck: calls at the same time (default 4)")
+    ap.add_argument("--tries", type=int, default=3, help="recheck: calls for one request before it fails (default 3)")
+    ap.add_argument("--dry-run", action="store_true", help="recheck: print the counts, call no model")
     args = ap.parse_args()
+    if args.command == "recheck" and not (args.run and re.fullmatch(r"[A-Za-z0-9_.-]+", args.run)):
+        raise SystemExit("recheck needs --run with letters, digits, and the marks _ . - only")
     {"candidates": build, "jobs": jobs, "approach-a": approach_a, "ingest": ingest, "export-joins": export_joins, "chain-ingest": chain_ingest, "labels-ingest": labels_ingest, "final": final, "compare": compare,
-     "subjects": subjects, "label-jobs": label_jobs, "chain-jobs": chain_jobs}[args.command](args)
+     "subjects": subjects, "label-jobs": label_jobs, "chain-jobs": chain_jobs, "recheck": recheck}[args.command](args)
 
 
 if __name__ == "__main__":

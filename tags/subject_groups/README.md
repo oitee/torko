@@ -37,6 +37,23 @@ The script needs numpy. numpy is not in `requirements.txt`, because only this pr
 
 `scripts/subject_join.py` joins small groups that are one subject. A unit is a group, or a single name with 2 or more speeches. `candidates` pairs each unit with its nearest units by the distance of their centres. `jobs` writes task files for an LLM that decides `same` or `different` for each pair. `ingest` reads the answers, and `export-joins` writes the `same` answers to `data/joins_v1.tsv` and the `different` answers to `data/join_differents_v1.tsv`, keyed by the entity name IDs of each unit. `jobs --cache` reads both files, so a later run asks no answered pair again. `subjects` joins the units of every pair in that file and writes `results/subjects_v1.tsv`. `approach-a` and `compare` score a fixed distance limit and the LLM answers on labelled candidate pairs.
 
+### Asking the join question through the API
+
+The join question is in git: `prompts/join_v1.md`. Its rules are the same as the rules of the task files. Only the part about the answer format is new. The answer is JSON, not a file of JSON lines.
+
+`scripts/subject_pair_ask.py` asks the question through the API. The join step and the chain step use it. Two models can answer. The LLM gets up to 25 pairs in one call and answers `same` or `different`, with the confidence `high` or `low`. The decision model gets one pair in one call and gives the probability of `same`. The code checks each answer. The LLM must give exactly one answer for each pair, in the order of the request. A failed check means that the request is asked again, up to `--tries` times. After that, the pair gets no answer.
+
+`recheck` asks a model again about a sample of stored answers, and compares the new answer with the stored answer. It never changes a stored answer. It writes only into its run folder `runs/<name>/`, which git ignores:
+
+```bash
+source .venv/bin/activate && set -a && source .env && set +a
+python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --sample 50 --judge llm --dry-run   # draw the pairs, print the counts
+python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --judge llm                         # ask the LLM, print the comparison
+python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --judge decision                    # ask the decision model
+```
+
+The first call draws the sample into `runs/<name>/pairs.tsv`: half `same` and half `different` answers. A stored row with the confidence `reused` is not drawn. Each later call asks the same pairs. The answers go to `answers_llm.jsonl` and `answers_decision.jsonl`. A stopped run continues with the same command.
+
 `label-jobs` and `chain-jobs` write task files for two more LLM steps: a clean label for each subject, and a check of the pairs inside long chains of joins. `chain-ingest` stores the `different` answers as cannot-links and the `same` answers in `data/chain_sames_v1.tsv`. `chain-jobs` asks no pair in either file again.
 
 ## Parent tags
