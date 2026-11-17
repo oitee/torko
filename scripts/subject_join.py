@@ -34,7 +34,7 @@ Subcommands:
   compare     Score approach A (each limit t) and approach C on the labelled candidate pairs of
               tags/subject_groups/eval/ (join_labels_A.tsv, join_labels_B.tsv). Gold = pairs where both labels agree.
               Each gold pair counts for the candidate pairs of its distance band of 0.02.
-  recheck     Ask a model again about a sample of stored join answers, and compare. --run NAME names the run folder
+  recheck     Ask a model again about a sample of stored answers (--question join or chain), and compare. --run NAME names the run folder
               runs/NAME/. The first call draws the sample (--sample N, half `same` and half `different`) into
               runs/NAME/pairs.tsv. Each later call asks the same pairs. --judge llm or --judge decision chooses the
               model. --dry-run prints the counts and calls no model. The command never changes a stored answer.
@@ -670,11 +670,16 @@ def limit_table(pairs: list[dict], answers: dict[str, dict], limits: tuple = LIM
     return out
 
 
-def answer_file_name(judge: str, thinking: str | None = None) -> str:
-    """The answer file of a judge in a run folder. Each thinking level of the LLM gets its own file."""
+PROMPT_OF = {"join": "join_v1.md", "chain": "chain_v1.md"}   # the default prompt of each question
+
+
+def answer_file_name(judge: str, thinking: str | None = None, prompt: str | None = None) -> str:
+    """The answer file of a judge in a run folder. Each thinking level of the LLM, and each prompt that is not the
+    default of the question, gets its own file."""
     if thinking and judge != "llm":
         raise SystemExit("--thinking applies only to --judge llm")
-    return f"answers_{judge}{'-' + thinking if thinking else ''}.jsonl"
+    parts = [judge] + ([thinking] if thinking else []) + ([prompt.rsplit(".", 1)[0]] if prompt else [])
+    return f"answers_{'-'.join(parts)}.jsonl"
 
 
 def recheck(args) -> None:
@@ -685,7 +690,7 @@ def recheck(args) -> None:
         if not args.sample:
             raise SystemExit(f"{pairs_path} does not exist. Give --sample N to draw the pairs.")
         from db import get_engine
-        joins = [r for r in stored_rows() if r["question"] == "join"]
+        joins = [r for r in stored_rows() if r["question"] == args.question]
         stored = {d: [r for r in joins if r["decision"] == d] for d in DECISIONS}
         exclude = set()
         for other in args.exclude or []:
@@ -704,15 +709,18 @@ def recheck(args) -> None:
             w = csv.writer(f, delimiter="\t")
             w.writerow(PAIR_COLUMNS)
             for i, r in enumerate(keep, 1):
-                w.writerow([f"R{i:04d}", "subject_pair_answers",
+                w.writerow([f"R{i:04d}", f"subject_pair_answers {args.question}",
                             r["name_ids_a"], r["name_ids_b"], r["stored_decision"], r["confidence"],
                             lines[r["name_ids_a"]], lines[r["name_ids_b"]]])
         print(f"drew {len(keep)} stored pairs -> {pairs_path}")
     pairs = list(csv.DictReader(pairs_path.open(), delimiter="\t"))
-    out = run / answer_file_name(args.judge, args.thinking)
+    prompt = args.prompt or PROMPT_OF[args.question]
+    if not (PROMPTS / prompt).exists():
+        raise SystemExit(f"{PROMPTS / prompt} does not exist")
+    out = run / answer_file_name(args.judge, args.thinking, args.prompt)
     todo = [p for p in pairs if p["pair_id"] not in read_done(out)]
     chars = sum(len(p["names_a"]) + len(p["names_b"]) for p in todo)
-    prompt_chars = len((PROMPTS / JOIN_PROMPT).read_text(encoding="utf-8"))
+    prompt_chars = len((PROMPTS / prompt).read_text(encoding="utf-8"))
     calls = -(-len(todo) // BATCH_PAIRS) if args.judge == "llm" else len(todo)
     print(f"recheck: {len(pairs)} pairs, {len(todo)} with no {args.judge} answer, {calls} calls, about "
           f"{(chars + calls * prompt_chars) // 4:,} input tokens")
@@ -720,7 +728,7 @@ def recheck(args) -> None:
         from decision_model import MODEL
         model = args.model or (DEFAULT_LLM if args.judge == "llm" else MODEL)
         ask_pairs([(p["pair_id"], p["names_a"], p["names_b"]) for p in todo], out, args.judge, model,
-                  workers=args.workers, tries=args.tries, thinking=args.thinking)
+                  workers=args.workers, tries=args.tries, thinking=args.thinking, prompt=prompt)
     for path in sorted(run.glob("answers_*.jsonl")):
         counts, differ = agreement(pairs, read_done(path))
         n, eq = sum(c[0] for c in counts.values()), sum(c[1] for c in counts.values())
@@ -758,6 +766,10 @@ def main() -> None:
     ap.add_argument("--thinking", choices=("low", "medium", "high"),
                     help="ask, recheck --judge llm: the thinking level (default: the default of the model). "
                          "Each level writes its own answer file")
+    ap.add_argument("--question", choices=("join", "chain"), default="join",
+                    help="recheck: draw the stored answers of this question (default join)")
+    ap.add_argument("--prompt", help="recheck: the prompt file in prompts/ (default: join_v1.md or chain_v1.md). "
+                                     "A prompt that is not the default writes its own answer file")
     ap.add_argument("--seed", type=int, default=17, help="recheck: the seed of the random sample (default 17)")
     ap.add_argument("--exclude", nargs="+", help="recheck: do not draw the pairs of these earlier runs")
     args = ap.parse_args()

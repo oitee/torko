@@ -101,6 +101,8 @@ def test_each_thinking_level_gets_its_own_answer_file():
     from scripts.subject_join import answer_file_name
     assert answer_file_name("llm") == "answers_llm.jsonl"
     assert answer_file_name("llm", "low") == "answers_llm-low.jsonl"
+    assert answer_file_name("llm", None, "chain_v2.md") == "answers_llm-chain_v2.jsonl"
+    assert answer_file_name("llm", "low", "chain_v2.md") == "answers_llm-low-chain_v2.jsonl"
     with pytest.raises(SystemExit):
         answer_file_name("decision", "low")
 
@@ -152,3 +154,10 @@ def test_a_different_answer_wins_over_a_same_answer_of_the_same_pair():
             {"name_ids_a": "1", "name_ids_b": "2", "decision": "same"},
             {"name_ids_a": "3", "name_ids_b": "4", "decision": "same"}]
     assert decisions(rows) == {frozenset(("1", "2")): "different", frozenset(("3", "4")): "same"}
+
+
+def test_each_subject_prompt_has_the_rules_and_the_answer_format():
+    for name in ("join_v1.md", "chain_v1.md", "chain_v2.md"):
+        text = (PROMPTS / name).read_text(encoding="utf-8")
+        assert "## Rules" in text and "## The answer" in text and "`answers`" in text
+        assert rules_text(text).startswith("## The background")
