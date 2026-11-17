@@ -1,7 +1,7 @@
 -- subject_pair_answers: the answers of the subject join step and the chain step. Each row says whether two groups of
 -- entity names are one specific subject. scripts/subject_join.py asks the model and writes the rows.
--- scripts/subject_carry.py copies the answers of a group that only gained close names. scripts/import_subject_answers.py
--- loaded the answers of the files of an earlier flow one time.
+-- scripts/subject_carry.py copies the answers of a group that only gained close names. The rows with
+-- prompt_version 'job_folder' came one time from the answer files of an earlier flow (the column imported_from).
 --
 -- A group is keyed by its entity name IDs, sorted and joined by spaces, for example '122392' or '2316 2335 17643'.
 -- The two keys of a pair are in byte order (name_ids_a < name_ids_b), so each pair has one form only.

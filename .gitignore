@@ -35,7 +35,7 @@ tags/near_duplicates/results/*
 tags/near_duplicates/REVIEW_GUIDE.md
 
 # subject groups: scripts/subject_groups.py and scripts/subject_join.py rebuild the run outputs.
-# The LLM join answers that cost a model run live in tags/subject_groups/data/.
+# The join and chain answers are in the database table subject_pair_answers.
 tags/subject_groups/results/*
 tags/subject_groups/runs/
 

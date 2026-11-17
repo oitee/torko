@@ -50,7 +50,7 @@ python3 scripts/subject_join.py subjects --cache <units.pkl>
 
 `ask` asks only the pairs with no stored answer. It keeps the raw answers in `runs/<name>/answers_join.jsonl`, which git ignores, and it stores the answers in the table at the end. A stopped run continues with the same command. A run of more than 1,000 pairs (about $0.70 on 17 November 2026) stops before the first call. Give `--max-pairs` to allow more.
 
-Until 17 November 2026, the answers were in four files in `data/`: `joins_v1.tsv`, `join_differents_v1.tsv`, `cannot_links_v1.tsv`, and `chain_sames_v1.tsv`. An LLM in a separate tool answered task files that the script wrote into a folder outside the repository. `scripts/import_subject_answers.py` copied the four files into the table one time. No program reads the files now. `approach-a` and `compare` score a fixed distance limit and the LLM answers on labelled candidate pairs.
+Until 17 November 2026, the answers were in four files in `data/`: `joins_v1.tsv`, `join_differents_v1.tsv`, `cannot_links_v1.tsv`, and `chain_sames_v1.tsv`. An LLM in a separate tool answered task files that the script wrote into a folder outside the repository. A one-time script copied the four files into the table, and the files were then removed. Their rows have the prompt version `job_folder`, and the column `imported_from` names the file. The git history holds the files and the script (commit `89c56ad`). `approach-a` and `compare` score a fixed distance limit and the LLM answers on labelled candidate pairs.
 
 ### Asking the join question through the API
 

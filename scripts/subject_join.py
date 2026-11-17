@@ -704,7 +704,7 @@ def recheck(args) -> None:
             w = csv.writer(f, delimiter="\t")
             w.writerow(PAIR_COLUMNS)
             for i, r in enumerate(keep, 1):
-                w.writerow([f"R{i:04d}", "joins_v1" if r["stored_decision"] == "same" else "join_differents_v1",
+                w.writerow([f"R{i:04d}", "subject_pair_answers",
                             r["name_ids_a"], r["name_ids_b"], r["stored_decision"], r["confidence"],
                             lines[r["name_ids_a"]], lines[r["name_ids_b"]]])
         print(f"drew {len(keep)} stored pairs -> {pairs_path}")
