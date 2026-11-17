@@ -125,3 +125,60 @@ def test_rename_edit_keeps_the_old_name_as_the_first_alias():
 def test_rename_to_the_name_of_another_group_stops_the_build():
     with pytest.raises(SystemExit):
         apply_edit({"A": group("A"), "B": group("B")}, "A", "rename", "B")
+
+
+# ---------- the checks of the LLM answers ----------
+
+from scripts.build_seed_tags import ROOT, check_classified, check_merged, domains_of  # noqa: E402
+
+DOMAINS = {"Railways", "Education"}
+
+
+def row(tag, typ="topic", domain="Railways", description="A text.", duplicate_of="-"):
+    return {"tag": tag, "type": typ, "domain": domain, "description": description, "duplicate_of": duplicate_of}
+
+
+def answer_group(tag, aliases=(), typ="topic", domain="Railways"):
+    return {"tag": tag, "type": typ, "domain": domain, "description": "A text.", "aliases": list(aliases)}
+
+
+def test_the_domain_list_comes_from_the_classify_prompt():
+    domains = domains_of((ROOT / "prompts" / "classify_v1.md").read_text(encoding="utf-8"))
+    assert len(domains) == 28 and "Railways" in domains and "Agriculture and Farmers" in domains
+    assert not any("<TAB>" in d for d in domains)
+
+
+def test_a_good_classify_answer_becomes_file_rows_with_no_tab_or_line_break_inside():
+    rows, problems = check_classified([row("Rail Safety", description="Safe\ttrains\nfor all.")], ["Rail Safety"], DOMAINS)
+    assert problems == []
+    assert rows == [["Rail Safety", "topic", "Railways", "Safe trains for all.", "-"]]
+
+
+def test_a_classify_answer_with_a_changed_missing_or_moved_tag_is_a_problem():
+    tags = ["Rail Safety", " Caste Census"]
+    assert check_classified([row("Rail Safety"), row("Caste Census")], tags, DOMAINS)[1]      # outer space lost
+    assert check_classified([row("Rail Safety")], tags, DOMAINS)[1]                           # one line lost
+    assert check_classified([row(" Caste Census"), row("Rail Safety")], tags, DOMAINS)[1]     # order changed
+    assert check_classified([row("Rail Safety"), row(" Caste Census")], tags, DOMAINS)[1] == []
+
+
+def test_a_classify_answer_with_an_unknown_domain_is_a_problem_but_a_dash_is_not():
+    assert check_classified([row("X", domain="Trains")], ["X"], DOMAINS)[1]
+    assert check_classified([row("X", typ="person", domain="-")], ["X"], DOMAINS)[1] == []
+
+
+def test_a_merge_answer_gets_the_sum_of_the_debate_counts_from_the_code_not_from_the_model():
+    counts = {"Compensation": 40, "Compensations": 3, "Rail Safety": 7}
+    rows, problems = check_merged([answer_group("Compensation", ["Compensations"]), answer_group("Rail Safety")],
+                                  ["Compensation", "Compensations", "Rail Safety"], counts, DOMAINS)
+    assert problems == []
+    assert rows == [["Compensation", "topic", "Railways", "A text.", "Compensations", "43"],
+                    ["Rail Safety", "topic", "Railways", "A text.", "-", "7"]]
+
+
+def test_a_merge_answer_must_hold_each_input_tag_exactly_one_time():
+    tags, counts = ["A", "B"], {"A": 2, "B": 2}
+    assert check_merged([answer_group("A")], tags, counts, DOMAINS)[1]                          # B is in no group
+    assert check_merged([answer_group("A", ["B"]), answer_group("B")], tags, counts, DOMAINS)[1]       # B is in two groups
+    assert check_merged([answer_group("A", ["B", "C"])], tags, counts, DOMAINS)[1]              # C is not an input tag
+    assert check_merged([answer_group("A", ["B"])], tags, counts, DOMAINS)[1] == []

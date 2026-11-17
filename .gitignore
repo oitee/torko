@@ -60,3 +60,6 @@ tests/test_refresh_cache.py
 
 # prebuilt API answers: scripts/build_snapshots.py builds them from the database of each machine
 /data/built/
+
+# Runs of scripts/build_seed_tags.py: keywords from the database and LLM answers. The tag list in use is results/seed_tags_v1.tsv.
+tags/seed_tags_v1/runs/
