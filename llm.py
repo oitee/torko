@@ -18,15 +18,24 @@ class ApiError(Exception):
     pass
 
 
-def generate(model: str, system: str, body_text: str, key: str, schema: dict, retries: int = 8) -> tuple[dict, dict]:
+THINKING_LEVELS = ("low", "medium", "high")
+
+
+def generate(model: str, system: str, body_text: str, key: str, schema: dict, retries: int = 8,
+             thinking: str | None = None) -> tuple[dict, dict]:
     """One call to the generative LLM with a JSON answer that keeps to the schema. Returns the parsed answer
-    and the token counts. It waits and asks again on HTTP 429 and on server errors."""
+    and the token counts. It waits and asks again on HTTP 429 and on server errors.
+    thinking: one of THINKING_LEVELS, or None for the default level of the model."""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": body_text}]}],
         "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": schema},
     }
+    if thinking is not None:
+        if thinking not in THINKING_LEVELS:
+            raise ValueError(f"unknown thinking level {thinking!r}")
+        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": thinking}
     for attempt in range(retries):
         resp = requests.post(url, json=body, headers={"x-goog-api-key": key}, timeout=300)
         if resp.status_code == 429 or resp.status_code >= 500:

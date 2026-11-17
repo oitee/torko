@@ -751,6 +751,13 @@ def limit_table(pairs: list[dict], answers: dict[str, dict], limits: tuple = LIM
     return out
 
 
+def answer_file_name(judge: str, thinking: str | None = None) -> str:
+    """The answer file of a judge in a run folder. Each thinking level of the LLM gets its own file."""
+    if thinking and judge != "llm":
+        raise SystemExit("--thinking applies only to --judge llm")
+    return f"answers_{judge}{'-' + thinking if thinking else ''}.jsonl"
+
+
 def recheck(args) -> None:
     from scripts.subject_pair_ask import BATCH_PAIRS, DEFAULT_LLM, JOIN_PROMPT, PROMPTS, ask_pairs, read_done
     run = RUNS / args.run
@@ -783,7 +790,7 @@ def recheck(args) -> None:
                             lines[r["name_ids_a"]], lines[r["name_ids_b"]]])
         print(f"drew {len(keep)} stored pairs -> {pairs_path}")
     pairs = list(csv.DictReader(pairs_path.open(), delimiter="\t"))
-    out = run / f"answers_{args.judge}.jsonl"
+    out = run / answer_file_name(args.judge, args.thinking)
     todo = [p for p in pairs if p["pair_id"] not in read_done(out)]
     chars = sum(len(p["names_a"]) + len(p["names_b"]) for p in todo)
     prompt_chars = len((PROMPTS / JOIN_PROMPT).read_text(encoding="utf-8"))
@@ -794,7 +801,7 @@ def recheck(args) -> None:
         from decision_model import MODEL
         model = args.model or (DEFAULT_LLM if args.judge == "llm" else MODEL)
         ask_pairs([(p["pair_id"], p["names_a"], p["names_b"]) for p in todo], out, args.judge, model,
-                  workers=args.workers, tries=args.tries)
+                  workers=args.workers, tries=args.tries, thinking=args.thinking)
     for path in sorted(run.glob("answers_*.jsonl")):
         counts, differ = agreement(pairs, read_done(path))
         n, eq = sum(c[0] for c in counts.values()), sum(c[1] for c in counts.values())
@@ -827,6 +834,9 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=4, help="recheck: calls at the same time (default 4)")
     ap.add_argument("--tries", type=int, default=3, help="recheck: calls for one request before it fails (default 3)")
     ap.add_argument("--dry-run", action="store_true", help="recheck: print the counts, call no model")
+    ap.add_argument("--thinking", choices=("low", "medium", "high"),
+                    help="recheck --judge llm: the thinking level (default: the default of the model). "
+                         "Each level writes its own answer file")
     ap.add_argument("--seed", type=int, default=17, help="recheck: the seed of the random sample (default 17)")
     ap.add_argument("--exclude", nargs="+", help="recheck: do not draw the pairs of these earlier runs")
     args = ap.parse_args()

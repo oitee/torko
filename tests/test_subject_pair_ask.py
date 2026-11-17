@@ -95,3 +95,30 @@ def test_the_limit_table_counts_the_kept_answers_of_each_stored_decision():
              {"pair_id": "R3", "stored_decision": "same"}]
     answers = {"R1": {"p_same": 0.9}, "R2": {"p_same": 0.6}, "R3": {"decision": "same"}}
     assert limit_table(pairs, answers, (0.5, 0.7)) == [(0.5, 1, 1, 0, 2), (0.7, 2, 1, 1, 2)]
+
+
+def test_each_thinking_level_gets_its_own_answer_file():
+    from scripts.subject_join import answer_file_name
+    assert answer_file_name("llm") == "answers_llm.jsonl"
+    assert answer_file_name("llm", "low") == "answers_llm-low.jsonl"
+    with pytest.raises(SystemExit):
+        answer_file_name("decision", "low")
+
+
+class _Reply:
+    status_code = 200
+
+    def json(self):
+        return {"candidates": [{"content": {"parts": [{"text": "{\"answers\": []}"}]}}], "usageMetadata": {}}
+
+
+def test_the_llm_call_sends_the_thinking_level_only_when_one_is_given(monkeypatch):
+    import llm
+    sent = []
+    monkeypatch.setattr(llm.requests, "post", lambda url, json, headers, timeout: sent.append(json) or _Reply())
+    llm.generate("m", "system", "body", "key", {"type": "object"})
+    llm.generate("m", "system", "body", "key", {"type": "object"}, thinking="low")
+    assert "thinkingConfig" not in sent[0]["generationConfig"]
+    assert sent[1]["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
+    with pytest.raises(ValueError):
+        llm.generate("m", "system", "body", "key", {"type": "object"}, thinking="minimal")

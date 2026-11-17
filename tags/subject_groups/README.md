@@ -50,9 +50,10 @@ source .venv/bin/activate && set -a && source .env && set +a
 python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --sample 50 --judge llm --dry-run   # draw the pairs, print the counts
 python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --judge llm                         # ask the LLM, print the comparison
 python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --judge decision                    # ask the decision model
+python3 scripts/subject_join.py recheck --run recheck_2026-11-17 --judge llm --thinking low         # ask the LLM with a low thinking level
 ```
 
-The first call draws the sample into `runs/<name>/pairs.tsv`: half `same` and half `different` answers. A stored row with the confidence `reused` is not drawn. Each later call asks the same pairs. The answers go to `answers_llm.jsonl` and `answers_decision.jsonl`. A stopped run continues with the same command.
+The first call draws the sample into `runs/<name>/pairs.tsv`: half `same` and half `different` answers. A stored row with the confidence `reused` is not drawn. Each later call asks the same pairs. The answers go to `answers_llm.jsonl` and `answers_decision.jsonl`. With `--thinking LEVEL`, the LLM uses that thinking level (`low`, `medium`, or `high`), and its answers go to `answers_llm-LEVEL.jsonl`. A stopped run continues with the same command.
 
 `label-jobs` and `chain-jobs` write task files for two more LLM steps: a clean label for each subject, and a check of the pairs inside long chains of joins. `chain-ingest` stores the `different` answers as cannot-links and the `same` answers in `data/chain_sames_v1.tsv`. `chain-jobs` asks no pair in either file again.
 

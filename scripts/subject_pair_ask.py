@@ -97,9 +97,10 @@ def read_done(path: Path) -> dict[str, dict]:
 
 
 def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: str, prompt: str = JOIN_PROMPT,
-              workers: int = 4, tries: int = 3) -> int:
+              workers: int = 4, tries: int = 3, thinking: str | None = None) -> int:
     """Ask each pair (pair ID, name line A, name line B) that has no line in `out`. Append each checked answer to `out`.
-    Print the model and the token counts. Return the count of pairs with no good answer."""
+    Print the model and the token counts. Return the count of pairs with no good answer.
+    thinking: the thinking level of the LLM (llm.THINKING_LEVELS), or None for the default of the model."""
     done = read_done(out)
     todo = [p for p in pairs if p[0] not in done]
     prompt_text = (PROMPTS / prompt).read_text(encoding="utf-8")
@@ -111,7 +112,8 @@ def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: s
     def write(rows: list[dict]) -> None:
         with lock, out.open("a", encoding="utf-8") as f:
             for r in rows:
-                f.write(json.dumps(dict(r, judge=judge, model=model, prompt=prompt_version)) + "\n")
+                extra = {"thinking": thinking} if thinking else {}
+                f.write(json.dumps(dict(r, judge=judge, model=model, prompt=prompt_version, **extra)) + "\n")
 
     if judge == "llm":
         from llm import ApiError, api_key, generate
@@ -123,7 +125,7 @@ def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: s
             problems = []
             for _ in range(tries):
                 try:
-                    answer, used = generate(model, prompt_text, body, key, ANSWER_SCHEMA)
+                    answer, used = generate(model, prompt_text, body, key, ANSWER_SCHEMA, thinking=thinking)
                 except (ApiError, ValueError) as e:
                     problems = [str(e)]
                     continue
@@ -137,6 +139,8 @@ def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: s
             return [(i, problems) for i in ids]
         units = batches(todo, BATCH_PAIRS)
     elif judge == "decision":
+        if thinking:
+            raise ValueError("the decision model has no thinking level")
         from decision_model import DecisionError, api_key, choice_probabilities, decide
         key = api_key()
         question = decision_question(rules_text(prompt_text))
@@ -166,7 +170,7 @@ def ask_pairs(pairs: list[tuple[str, str, str]], out: Path, judge: str, model: s
             failed += result
     for pid, problems in failed[:10]:
         print(f"  {pid}: NO ANSWER after {tries} tries. {'; '.join(problems[:2])}", flush=True)
-    line = f"{judge} {model}: {len(todo) - len(failed)} of {len(todo)} pairs answered, {len(done)} answered before"
+    line = f"{judge} {model}{f' thinking {thinking}' if thinking else ''}: {len(todo) - len(failed)} of {len(todo)} pairs answered, {len(done)} answered before"
     if judge == "llm":
         line += f". Tokens: input {tokens['input']:,}, output {tokens['output']:,}, thinking {tokens['thinking']:,}"
     print(line + ".", flush=True)
