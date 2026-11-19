@@ -11,7 +11,7 @@ import io
 import re
 from datetime import date
 
-import dashboard_db
+from db import get_engine
 
 from flask import Response, after_this_request, has_request_context
 from sqlalchemy import text
@@ -405,7 +405,7 @@ def add_excerpts(conn, rows, q):
 
 def add_meaning(conn, f, conds):
     """Widen the q condition with the nearest summaries. Return (their ids, True), or ([], False) when the model call fails."""
-    store = dashboard_db.get_engine()
+    store = get_engine()
     vector = query_vector(store, f["q"])
     if vector is None:
         return [], False

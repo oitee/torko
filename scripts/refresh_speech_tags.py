@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import dashboard_db  # noqa: E402
+from db import get_engine  # noqa: E402
 
 
 VIEWS = ("speech_tags_mv", "speech_party_mv")
@@ -31,7 +31,7 @@ def refresh(conn):
 
 def main():
     start = time.monotonic()
-    with dashboard_db.get_engine().begin() as conn:
+    with get_engine().begin() as conn:
         n = refresh(conn)
     print(f"views refreshed, speech_tags_mv {n} rows, in {time.monotonic() - start:.1f} s")
 

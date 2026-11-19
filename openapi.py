@@ -79,25 +79,6 @@ QUERY = {
     "/api/tag/{slug}": [("term", "integer", False, "A Lok Sabha number. Parties, members and speech lists count only that term.")],
     "/api/today": [("date", "string", False, "A calendar day as YYYY-MM-DD. The default is today.")],
     "/api/search": [("q", "string", True, "The search text.")],
-    "/api/distribution": [
-        ("loksabha", "integer", True, "The Lok Sabha number."),
-        ("session", "integer", True, "The session number."),
-        ("dbslno", "integer", True, "The debate number of the official site."),
-    ],
-    "/api/dashboard/debates": [
-        ("page", "integer", False, "The page number. The default is 1."),
-        ("pageSize", "integer", False, "The rows on each page, from 1 to 100. The default is 20."),
-        ("date_from", "string", False, "The first debate date, YYYY-MM-DD."),
-        ("date_to", "string", False, "The last debate date, YYYY-MM-DD."),
-        ("loksabha", "integer", False, "The Lok Sabha number."),
-        ("session", "integer", False, "The session number."),
-        ("party", "string", False, "A party code. Repeat it for more than one party."),
-        ("speaker", "string", False, "A sansad_id. Repeat it for more than one member."),
-        ("q", "string", False, "A part of the debate title."),
-        ("debate_type", "string", False, "A debate type. Repeat it for more than one type."),
-        ("text", "string", False, "A text to find in the turns."),
-    ],
-    "/api/dashboard/speakers": [("q", "string", False, "A part of the member name.")],
 }
 
 
@@ -119,7 +100,7 @@ def build_spec(app):
         path = re.sub(r"<(?:[^:<>]+:)?([^<>]+)>", r"{\1}", rule.rule)
         params += [{"name": n, "in": "query", "required": req, "description": d, "schema": {"type": t}}
                    for n, t, req, d in QUERY.get(path, [])]
-        group = "dashboard" if path.startswith("/api/dashboard/") else "pages" if rule.endpoint.startswith("pages.") else "other"
+        group = "pages" if rule.endpoint.startswith("pages.") else "other"
         paths[path] = {"get": {
             "summary": summary(app.view_functions[rule.endpoint]), "tags": [group], "parameters": params,
             "responses": {"200": {"description": "The JSON answer.", "content": {"application/json": {}}},

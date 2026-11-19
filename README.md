@@ -89,7 +89,7 @@ The API description is at `/api/openapi.json`, and an interactive page is at `/a
 
 `/sitemap.xml` lists the pages that search engines may index: Home, Method, each party with members, each member with speeches, each place with at least 10 speeches, and the 250 tags with the most speeches. Speech and debate pages are not in it, because a rebuild of the database gives them new ids.
 
-`/robots.txt` lets search engines read the site, and `/api/` too, because each page reads its data there. It blocks the Search and Your MP pages, the call that can use a paid model (`/api/search`), and the old dashboard. It blocks the crawlers that collect training data for AI models. It allows the agents of AI search tools, because they link to the page. The rules are in `robots.py`. robots.txt is a request, not a lock.
+`/robots.txt` lets search engines read the site, and `/api/` too, because each page reads its data there. It blocks the Search and Your MP pages, and the call that can use a paid model (`/api/search`). It blocks the crawlers that collect training data for AI models. It allows the agents of AI search tools, because they link to the page. The rules are in `robots.py`. robots.txt is a request, not a lock.
 
 ## Two engineering problems
 
@@ -174,21 +174,19 @@ docker compose up -d
 
 ### 2. Load the data
 
-The database starts empty. Run these five commands one time, in this order.
+The database starts empty. Run these four commands one time, in this order.
 
 ```bash
 python3 scripts/load_roster.py
 python3 -u scripts/import_debates.py
 python3 -u scripts/populate_turns.py
 python3 -u scripts/populate_speeches.py
-python3 scripts/analyze_speeches.py > fixtures/analysis.json
 ```
 
 1. The first script loads the member roster from the sansad.in API.
 2. The second script downloads all 64,921 debates. This step takes under one hour with the default 6 workers.
 3. The third script reads the stored HTML and writes the speaking turns.
 4. The fourth script groups the turns into speeches.
-5. The fifth command writes the data for the corpus statistics page.
 
 The tag steps are in `scripts/`. Each step needs an LLM key in `.env`. The README of each folder under `tags/` gives its commands.
 
@@ -201,7 +199,7 @@ cd web && npm run build && cd ..
 set -a && source .env && set +a && python3 server.py
 ```
 
-Open http://localhost:5050/search. The server does not send the new Home page yet. The address `/` still opens the older dashboard.
+Open http://localhost:5050/. The address `/` opens the Home page.
 
 The server runs in Flask debug mode by default. The debug mode lets a visitor run code on your machine. On any server that other people can reach, set `FLASK_DEBUG=false` in `.env`.
 
@@ -233,7 +231,6 @@ Add the `--summary-only` flag to hide the per-turn previews.
 | `data/` | Hand-checked data: name aliases, text repairs, and the party of each member in each term. |
 | `db/init/` | The SQL that creates the database tables. |
 | `web/` | The public site (React). |
-| `static/` | The older dashboard. It stays only for testing, and it will be removed when the site in `web/` is complete. |
 | `tests/` | The Python tests. `tests/data/` holds frozen real cases. |
 
 ## Next steps

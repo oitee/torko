@@ -187,7 +187,7 @@ def test_the_search_endpoint_suggests_the_near_tags_that_have_no_card(monkeypatc
     import server
     monkeypatch.setattr(server, "_search_index", (SUGGEST_TAGS, [], [], []))
     monkeypatch.setattr(server.search_rank, "query_vector", lambda store, q: "[0.1]")
-    monkeypatch.setattr(server.dashboard_db, "get_engine", lambda: type("E", (), {"connect": lambda self: contextlib.nullcontext()})())
+    monkeypatch.setattr(server, "get_engine", lambda: type("E", (), {"connect": lambda self: contextlib.nullcontext()})())
     monkeypatch.setattr(server.tag_search, "nearest_tag_ids", lambda conn, v, m: [(1, 0.25), (2, 0.33)])
     body = server.app.test_client().get("/api/search?q=farmers suicide").get_json()
     assert [p["name"] for p in body["named"]] == ["Farmers' Suicide"]

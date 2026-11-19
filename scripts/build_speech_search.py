@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import dashboard_db  # noqa: E402
+from db import get_engine  # noqa: E402
 
 MAX_CHARS = 400_000
 MIN_REPEAT_WORDS = 20
@@ -25,7 +25,7 @@ BATCH = 5000
 
 def main():
     start = time.monotonic()
-    with dashboard_db.get_engine().begin() as conn:
+    with get_engine().begin() as conn:
         conn.execute(text("DELETE FROM speech_search"))
         last, done = 0, 0
         while True:
@@ -57,7 +57,7 @@ def main():
             {"w": MIN_REPEAT_WORDS}).rowcount
         conn.execute(text("UPDATE query_vectors SET near_ids = NULL"))  # The stored lists can name old speeches.
         print(f"{n} repeats. Done in {time.monotonic() - start:.0f} s", flush=True)
-    with dashboard_db.get_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+    with get_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(text("ANALYZE speech_search"))
 
 

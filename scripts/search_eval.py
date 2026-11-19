@@ -25,7 +25,7 @@ from sqlalchemy import text
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import dashboard_db  # noqa: E402
+from db import get_engine  # noqa: E402
 import tag_search  # noqa: E402
 from pages.common import clean_layout, resolve_tag, tag_speeches  # noqa: E402
 
@@ -158,7 +158,7 @@ def pool(args):
     rng = random.Random(SEED)
     questions = read_questions()
     BATCHES.mkdir(parents=True, exist_ok=True)
-    with dashboard_db.get_engine().connect() as conn:
+    with get_engine().connect() as conn:
         tags, subjects = tag_search.load_index(conn)
         vectors = embed_texts([q["query"].strip('"') for q in questions], "RETRIEVAL_QUERY")
         known_rows = []
@@ -209,7 +209,7 @@ def pool_top(args):
     questions = read_questions()
     seen = set(read_marks("a"))
     batch = []
-    with dashboard_db.get_engine().connect() as conn:
+    with get_engine().connect() as conn:
         for q in questions:
             if phrase_of(q["query"]):
                 continue
@@ -272,7 +272,7 @@ def score(args):
     questions = read_questions()
     by_kind, rows = defaultdict(list), []
     marked = set(read_marks("a"))
-    with dashboard_db.get_engine().connect() as conn:
+    with get_engine().connect() as conn:
         for q in questions:
             ranked = METHODS[args.method](conn, q["query"])
             r = recall_at_10(ranked, known[q["id"]])

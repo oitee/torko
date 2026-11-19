@@ -1,6 +1,6 @@
 # web: the public site
 
-This folder holds the new public site of Torko. The old dashboard in `static/` will be deprecated.
+This folder holds the public site of Torko.
 
 ## Tools
 
@@ -65,7 +65,7 @@ cd web && npm run build
 
 Eight pages work: Home, Tag, Member, Speech, Debate, Place, Search, and Method. Each page reads its data from `/api/`. The Home page reads `/api/home` and `/api/home/featured`. The Method page reads `/api/method`.
 
-Flask sends the built site for the addresses `/`, `/tag/...`, `/member/...`, `/speech/...`, `/debate/...`, `/place/...`, `/search`, and `/method`. The address `/` opens the Home page. The files of the older dashboard in `static/` stay at their file names, for example `/dashboard.html`.
+Flask sends the built site for the addresses `/`, `/tag/...`, `/member/...`, `/speech/...`, `/debate/...`, `/place/...`, `/search`, and `/method`. The address `/` opens the Home page.
 
 Before deployment, the Your MP page and the Data and API page must exist. The Home page leaves out its links to them until then. A TODO in `pages/home.jsx` lists these links.
 

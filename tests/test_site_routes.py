@@ -67,14 +67,9 @@ def test_an_unknown_api_address_keeps_a_plain_404(client):
     assert INDEX not in resp.get_data(as_text=True)
 
 
-def test_the_old_dashboard_stays(client):
-    assert client.get("/dashboard.html").status_code == 200
-
-
-def test_the_old_start_page_stays_at_its_file_name(client):
-    resp = client.get("/index.html")
-    assert resp.status_code == 200
-    assert resp.get_data(as_text=True) != INDEX
+def test_the_old_dashboard_is_gone(client):
+    for path in ["/dashboard.html", "/analysis", "/api/dashboard/debates", "/api/distribution?loksabha=18"]:
+        assert client.get(path).status_code == 404, path
 
 
 def test_a_site_that_is_not_built_says_so(tmp_path, monkeypatch):

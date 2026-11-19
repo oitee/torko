@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import dashboard_db  # noqa: E402
+from db import get_engine  # noqa: E402
 from pages import home_featured, prebuilt  # noqa: E402
 
 
@@ -38,7 +38,7 @@ def main(argv=None):
     ap.add_argument("--featured", help="the featured sample file, in place of data/home/featured.json")
     args = ap.parse_args(argv)
     start = time.monotonic()
-    with dashboard_db.get_engine().connect() as conn:
+    with get_engine().connect() as conn:
         sizes = build_all(conn, args.only, args.featured)
     for name, n in sizes.items():
         print(f"{prebuilt.path_of(name)}: {n} bytes")

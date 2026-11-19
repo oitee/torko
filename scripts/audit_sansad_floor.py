@@ -13,12 +13,11 @@ import multiprocessing as mp
 import sys
 from collections import Counter
 
-from dashboard_db import (  # noqa: F401
-    REASON_FOLD_COLLISION,
-    REASON_NOT_PRINTED,
-    REASON_ROLE_ONLY,
-    REASON_UNEXPLAINED,
-)
+# The reason why a member of the official list of a debate has no turn of their own.
+REASON_NOT_PRINTED = "not_printed"       # their name is nowhere in the debate text
+REASON_FOLD_COLLISION = "fold_collision"  # their key names >1 person: dropped, never guessed
+REASON_ROLE_ONLY = "role_only"           # present only as the Chair / a crowd label
+REASON_UNEXPLAINED = "unexplained"       # a fault in the parser or the resolver. Must be zero.
 
 
 def _lazy():
