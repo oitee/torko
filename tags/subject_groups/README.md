@@ -95,7 +95,11 @@ Until 17 November 2026, the labels were in `data/subject_labels_v1.tsv`, and an 
 
 The parent tag of a subject is the tag that means the same thing as the subject, or the tag that the subject is one part of. A tag that is only one part of the subject is not its parent. For example, the subject "Religious tourism development" does not have the parent `PRASAD Scheme`, because that scheme is one part of religious tourism.
 
-A vote over the linked names cannot make this choice. In many subjects, one linked name out of 10 or more decides the vote, and its tag can be narrower than the subject or wrong. So the decision model chooses the parent:
+A vote over the linked names cannot make this choice. In many subjects, one linked name out of 10 or more decides the vote, and its tag can be narrower than the subject or wrong. So a strict rule and the decision model choose the parent.
+
+**The strict rule comes first, and it calls no model.** A linked tag is the tag that stage 5 gave to one name of the subject. When a subject has exactly one linked tag, and that tag is also nearer to the centre of the name vectors than each near tag, that tag is the parent. The column `decided_by` then holds `rule linked+nearest p1`. On 19 November 2026, the rule gave a parent to 7,162 of 21,888 subjects.
+
+**The decision model decides each other subject:**
 
 ```bash
 source .venv/bin/activate

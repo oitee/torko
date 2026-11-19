@@ -1,6 +1,6 @@
 from collections import Counter
 
-from scripts.subject_parents import (NONE, NONE_TEXT, build_candidates, needs_decision, parent_question, parent_state,
+from scripts.subject_parents import (NONE, build_candidates, needs_decision, parent_question, parent_state,
                                      pick_examples)
 
 
@@ -50,27 +50,6 @@ def test_examples_come_from_several_names_without_a_repeated_speech():
     assert [e["speech_id"] for e in pick_examples(names, by_name, 3)] == [10, 11, 12]
 
 
-def test_letters_go_past_z():
-    from scripts.subject_parents import letters
-    assert letters(28)[:2] == ["A", "B"] and letters(28)[25:] == ["Z", "AA", "AB"]
-
-
-def test_only_a_high_answer_with_a_known_letter_gives_a_parent():
-    from scripts.subject_parents import batch_decision
-    codes = {"A": 5, "B": 9}
-    assert batch_decision({"parent": "b", "confidence": "high"}, codes) == (9, 1.0, [])
-    assert batch_decision({"parent": "B", "confidence": "low"}, codes) == (None, 0.5, [])
-    assert batch_decision({"parent": "NONE", "confidence": "high"}, codes) == (None, 1.0, [])
-    assert batch_decision({"parent": "C", "confidence": "high"}, codes)[0] is None
-    assert batch_decision({"parent": "A", "confidence": "sure"}, codes)[0] is None
-
-
-def test_the_job_block_lists_lettered_options_and_none():
-    from scripts.subject_parents import job_block
-    b = job_block("Subject: Wage arrears", "Wage arrears", [("A", "Arrears", "Money owed. Type: topic.")])
-    assert "A. Arrears: Money owed. Type: topic." in b and b.endswith(f"NONE. {NONE_TEXT}")
-
-
 def test_the_strict_rule_needs_one_linked_tag_that_is_also_nearest():
     from scripts.subject_parents import strict_rule
     near = lambda t, d: {"tag_id": t, "source": "near", "distance": d}
@@ -82,26 +61,36 @@ def test_the_strict_rule_needs_one_linked_tag_that_is_also_nearest():
     assert strict_rule([near(2, 0.3)]) is None
 
 
-def test_read_answers_adds_rule_answers_and_skips_unknown_ids(tmp_path):
-    import json
-    from scripts.subject_parents import read_answers
-    (tmp_path / "out").mkdir()
-    (tmp_path / "subjects.jsonl").write_text("\n".join(json.dumps({"subject": p, "key": k}) for p, k in
-                                                       [("P00001", "1 2"), ("P00002", "3")]))
-    (tmp_path / "out" / "j0001.out.jsonl").write_text('{"subject":"P00001","parent":"A","confidence":"high"}\nnot json\n'
-                                                      '{"subject":"P09999","parent":"A","confidence":"high"}\n')
-    (tmp_path / "rule.jsonl").write_text('{"subject":"P00002","parent":"B","confidence":"high","by":"rule"}\n')
-    subs, answers = read_answers(tmp_path)
-    assert set(answers) == {"P00001", "P00002"} and answers["P00002"]["by"] == "rule"
-
-
-def test_batch_and_rule_answers_stay_and_a_model_none_goes_to_the_batch():
-    from scripts.subject_parents import needs_batch
+def test_rule_and_pilot_answers_stay_unless_forced():
     v = "jev p1"
     assert not needs_decision({"decided_by": "batch gemini-flash p1", "parent_tag_id": None, "tag_set_version": 1}, v, 10)
     assert not needs_decision({"decided_by": "rule linked+nearest p1", "parent_tag_id": 3, "tag_set_version": 1}, v, 10)
     assert needs_decision({"decided_by": "batch gemini-flash p1", "parent_tag_id": None, "tag_set_version": 1}, v, 10, force=True)
-    assert needs_batch(None)
-    assert needs_batch({"decided_by": v, "parent_tag_id": None})
-    assert not needs_batch({"decided_by": v, "parent_tag_id": 3})
-    assert not needs_batch({"decided_by": "batch gemini-flash p1", "parent_tag_id": None})
+
+
+def _linked(t, d):
+    return {"tag_id": t, "source": "linked", "speeches": 4, "distance": d}
+
+
+def _near(t, d):
+    return {"tag_id": t, "source": "near", "speeches": 0, "distance": d}
+
+
+def test_the_strict_rule_decides_first_and_the_rest_go_to_the_model():
+    from scripts.subject_parents import split_by_rule
+    a, b = {"id": 1, "key": "1 2"}, {"id": 2, "key": "3"}
+    by_rule, by_model = split_by_rule([(a, [_linked(7, 0.2), _near(8, 0.3)]), (b, [_linked(7, 0.4), _near(8, 0.3)])])
+    assert [(s["id"], i) for s, _, i in by_rule] == [(1, 0)]
+    assert [s["id"] for s, _ in by_model] == [2]
+
+
+def test_a_rule_row_names_the_rule_and_the_parent():
+    import json
+    from scripts.subject_parents import RULE_BY, rule_rows
+    tags = {7: {"tag": "Arrears"}, 8: {"tag": "Wages"}}
+    rows = rule_rows([({"id": 1, "key": "1 2"}, [_linked(7, 0.2), _near(8, 0.3)], 0)], tags, 11)
+    r = rows[0]
+    assert (r["k"], r["t"], r["p"], r["by"], r["tsv"], r["w"]) == ("1 2", 7, 1.0, RULE_BY, 11, [])
+    assert RULE_BY == "rule linked+nearest p1"
+    assert [o["tag"] for o in json.loads(r["o"])] == ["Arrears", "Wages"]
+    assert json.loads(r["raw"]) == {"by": "rule", "parent": "Arrears"}
