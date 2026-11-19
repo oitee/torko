@@ -85,8 +85,8 @@ def member_counts(conn, s, first_tag):
             mine AS (
                 SELECT DISTINCT x.id, dx.debate_date, x.debate_id, x.seq_start
                 FROM speeches x JOIN debates dx ON dx.id = x.debate_id
-                JOIN speech_items si ON si.speech_id = x.id AND si.kept
-                LEFT JOIN entity_names en ON en.id = si.entity_name_id AND en.link_status = 'linked'
+                JOIN speech_item_list si ON si.speech_id = x.id AND si.kept
+                LEFT JOIN entity_name_list en ON en.id = si.entity_name_id AND en.link_status = 'linked'
                 WHERE x.person_id = :p AND COALESCE(si.tag_id, en.tag_id) IN (SELECT id FROM ids))
             SELECT count(*) AS n,
                    count(*) FILTER (WHERE (debate_date, debate_id, seq_start) <= (:dd, :db, :sq)) AS pos
@@ -104,7 +104,7 @@ def speech_page(conn, speech_id, args=None):
                se.summary, se.language
         FROM speeches s JOIN debates d ON d.id = s.debate_id
         LEFT JOIN persons pe ON pe.id = s.person_id
-        LEFT JOIN speech_extractions se ON se.speech_id = s.id
+        LEFT JOIN speech_summaries se ON se.speech_id = s.id
         {PARTY_AT_DATE}
         WHERE s.id = :i"""), {"i": speech_id}).mappings().first()
     if s is None:
@@ -122,8 +122,8 @@ def speech_page(conn, speech_id, args=None):
     rows = conn.execute(text("""
         SELECT COALESCE(km.tag, kt.tag) AS tag, si.source, si.name AS item_name, si.mention, si.mention_found,
                si.list, su.label AS subject, su.id AS subject_id, pt.tag AS parent_tag
-        FROM speech_items si
-        LEFT JOIN entity_names en ON en.id = si.entity_name_id AND en.link_status = 'linked'
+        FROM speech_item_list si
+        LEFT JOIN entity_name_list en ON en.id = si.entity_name_id AND en.link_status = 'linked'
         LEFT JOIN tags kt ON kt.id = COALESCE(si.tag_id, en.tag_id)
         LEFT JOIN tags km ON km.id = kt.merged_into
         LEFT JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id

@@ -4,7 +4,7 @@
 -- runs the files in name order, one time only, when the container starts with an
 -- empty data volume. An existing volume never runs them again.
 --
--- Each file shows the CURRENT shape of its tables. There are no ALTER files.
+-- Each file shows the CURRENT shape of its tables. Only 15-schemas.sql holds ALTER statements: it moves the tables.
 -- To change the schema:
 --   1. Edit the CREATE statement in the file of that area.
 --   2. Run the matching ALTER statement by hand on each existing database.
@@ -18,8 +18,12 @@
 --   04-speeches-and-turns.sql  the parser output: speeches and turns
 --   05-tags.sql                the tag list and the tag vectors
 --   06-tag-pipeline.sql        the tag pipeline: extractions, candidates, links
+--   07 to 14                   bills, stances, arguments, stored views, subject answers
+--   15-schemas.sql             the layout: moves each table into pipeline, app, or live; the views of the site;
+--                              the site user; a comment on each table. It runs last.
+--   16-site-user.sh            the password of the site user, from TORKO_WEB_PASSWORD
 
 -- vector: the pgvector type for embeddings.
 -- pg_trgm: trigram matching for names.
-CREATE EXTENSION IF NOT EXISTS vector;
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;

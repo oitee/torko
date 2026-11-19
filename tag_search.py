@@ -232,7 +232,7 @@ def load_index(conn) -> tuple[list, list]:
     """Read the tags and the subjects (tables subjects and subject_names) for search()."""
     names = defaultdict(list)
     for sid, name in conn.execute(text("""SELECT sn.subject_id, en.name FROM subject_names sn
-            JOIN entity_names en ON en.id = sn.entity_name_id""")):
+            JOIN entity_name_list en ON en.id = sn.entity_name_id""")):
         names[sid].append(name)
     subjects = [{"subject_id": sid, "label": label, "names": names[sid], "parent_tag": tag or "", "n_speeches": n}
                 for sid, label, tag, n in conn.execute(text("""SELECT s.id, s.label, t.tag, s.n_speeches

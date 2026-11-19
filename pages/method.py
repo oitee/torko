@@ -81,7 +81,7 @@ def speech_figures(conn):
                    count(*) FILTER (WHERE person_id IS NOT NULL AND word_count >= :w)
             FROM speeches"""), {"w": MIN_WORDS}).one()
         with_tldr = conn.execute(text("""
-            SELECT count(*) FROM speech_extractions e
+            SELECT count(*) FROM speech_summaries e
             JOIN models m ON m.id = e.model_id JOIN speeches s ON s.id = e.speech_id
             WHERE m.name <> 'rule-stub' AND s.person_id IS NOT NULL AND s.word_count >= :w"""),
             {"w": MIN_WORDS}).scalar()
@@ -160,11 +160,11 @@ def subjects_example(conn, speech_id=None):
         return None
     body = conn.execute(text("SELECT string_agg(text, ' ' ORDER BY seq) FROM turns WHERE speech_id = :i"),
                         {"i": speech_id}).scalar()
-    summary = conn.execute(text("SELECT summary FROM speech_extractions WHERE speech_id = :i"), {"i": speech_id}).scalar()
+    summary = conn.execute(text("SELECT summary FROM speech_summaries WHERE speech_id = :i"), {"i": speech_id}).scalar()
     rows = conn.execute(text("""
         SELECT si.name, si.mention, si.kept, tg.tag, sub.label AS subject
-        FROM speech_items si
-        LEFT JOIN entity_names en ON en.id = si.entity_name_id
+        FROM speech_item_list si
+        LEFT JOIN entity_name_list en ON en.id = si.entity_name_id
         LEFT JOIN tags tg ON tg.id = en.tag_id AND en.link_status = 'linked'
         LEFT JOIN subject_names sn ON sn.entity_name_id = en.id
         LEFT JOIN subjects sub ON sub.id = sn.subject_id
@@ -188,7 +188,7 @@ def subject_group_example(conn, subject_id=None):
     if sub is None:
         return None
     names = [r[0] for r in conn.execute(text("""
-        SELECT en.name FROM subject_names sn JOIN entity_names en ON en.id = sn.entity_name_id
+        SELECT en.name FROM subject_names sn JOIN entity_name_list en ON en.id = sn.entity_name_id
         WHERE sn.subject_id = :i ORDER BY en.n_speeches DESC, en.name LIMIT :lim"""),
         {"i": subject_id, "lim": GROUP_NAMES})]
     return {"subject_id": sub["id"], "label": sub["label"], "speeches": sub["n_speeches"], "n_names": sub["n_names"],

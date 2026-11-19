@@ -303,14 +303,14 @@ def member_page(conn, member_id, args=None):
     # The stored subjects.n_speeches is not used, because it does not match the kept items.
     mine = conn.execute(text("""
         SELECT su.id, su.label, su.parent_tag_id, t.tag AS parent, count(DISTINCT si.speech_id) AS n
-        FROM speech_items si JOIN speeches s ON s.id = si.speech_id
+        FROM speech_item_list si JOIN speeches s ON s.id = si.speech_id
         JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
         JOIN subjects su ON su.id = sn.subject_id LEFT JOIN tags t ON t.id = su.parent_tag_id
         WHERE si.kept AND s.person_id = :p AND lower(su.label) <> lower(COALESCE(t.tag, ''))
         GROUP BY su.id, t.id HAVING count(DISTINCT si.speech_id) >= 2"""), p).mappings().all()
     allc = {r["id"]: r["n"] for r in conn.execute(text("""
         SELECT sn.subject_id AS id, count(DISTINCT si.speech_id) AS n
-        FROM speech_items si JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
+        FROM speech_item_list si JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
         WHERE si.kept AND sn.subject_id = ANY(:ids) GROUP BY 1"""), {"ids": [r["id"] for r in mine]}).mappings()}
     subjects = sorted(({**r, "all_n": allc.get(r["id"], r["n"])} for r in mine),
                       key=lambda r: (-(r["n"] ** 2 / max(r["all_n"], 1)), -r["n"], r["label"]))[:14]

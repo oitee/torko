@@ -41,7 +41,7 @@ def speech_head(conn, speech_id):
         SELECT pe.name AS member, d.debate_date, d.title, se.summary
         FROM speeches s JOIN debates d ON d.id = s.debate_id
         LEFT JOIN persons pe ON pe.id = s.person_id
-        LEFT JOIN speech_extractions se ON se.speech_id = s.id
+        LEFT JOIN speech_summaries se ON se.speech_id = s.id
         WHERE s.id = :i"""), {"i": speech_id}).mappings().first()
     if row is None:
         return None

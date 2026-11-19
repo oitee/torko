@@ -220,6 +220,32 @@ python3 debate_fetch_legacy.py --loksabha 13 --session 14 --dbslno 7793
 
 Add the `--summary-only` flag to hide the per-turn previews.
 
+## The data model
+
+The database is one PostgreSQL database with three schemas. A schema is a named folder of tables. The line between the schemas is "who reads the table".
+
+| Schema | What it holds | The site user `torko_web` |
+|---|---|---|
+| `pipeline` | The work area of the build steps: the raw model answers, the candidates, the name vectors, and the answer tables of the subject steps. Only the scripts read these tables. | No right. |
+| `app` | Each table and view that the public site reads: members, debates, speeches, turns, tags, subjects, bills, and stances. | Reads. Writes nothing. |
+| `live` | `query_vectors`: the vector of each search text, which the site adds while it runs. | Reads and writes. |
+
+Three tables hold rows that the site needs and columns that it does not need. The site reads them through views in `app`. A view is a stored query with a name. It holds no rows, so no second copy of a fact exists.
+
+| View | Reads | Gives |
+|---|---|---|
+| `app.speech_item_list` | `pipeline.speech_items` | The items of each speech, with no judge answers and no raw model output. |
+| `app.entity_name_list` | `pipeline.entity_names` | Each entity name and its link to a tag, with no name vector. |
+| `app.speech_summaries` | `pipeline.speech_extractions` | The summary and the language of each speech. |
+
+Each table has a comment that starts with its kind: `source` (fetched from an outside source), `answer` (a model answer or a manual decision, which costs money or a review to make again), `built` (a script builds it at no model cost, and the comment names the script), `site state`, or `view`. A test fails when a table has no kind, or when a built table names a script that does not exist. A second test calls each API route as the site user, so a page that reads a `pipeline` table fails the tests.
+
+`db/init/15-schemas.sql` holds the whole layout. Set `TORKO_WEB_PASSWORD` in `.env` before the first start of the database. To read the comments:
+
+```bash
+psql -c "SELECT n.nspname, c.relname, obj_description(c.oid, 'pg_class') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('pipeline', 'app', 'live') AND c.relkind IN ('r', 'v', 'm') ORDER BY 1, 2"
+```
+
 ## Folders
 
 | Path | Holds |
@@ -229,7 +255,7 @@ Add the `--summary-only` flag to hide the per-turn previews.
 | `scripts/` | The steps that import the debates, rebuild the tables, and run the tag steps. |
 | `tags/` | One folder for each tag step, with its README, its input data, and its results. |
 | `data/` | Hand-checked data: name aliases, text repairs, and the party of each member in each term. |
-| `db/init/` | The SQL that creates the database tables. |
+| `db/init/` | The SQL that creates the database tables. `15-schemas.sql` puts each table in its schema. |
 | `web/` | The public site (React). |
 | `tests/` | The Python tests. `tests/data/` holds frozen real cases. |
 

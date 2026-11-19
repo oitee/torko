@@ -228,7 +228,7 @@ def conditions(f):
     if f["place_ids"] is not None:
         c["place"] = ("s.id = ANY(:place_ids)", {"place_ids": f["place_ids"]})
     if f["subject"]:
-        c["subject"] = ("""s.id IN (SELECT si.speech_id FROM speech_items si
+        c["subject"] = ("""s.id IN (SELECT si.speech_id FROM speech_item_list si
             JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
             WHERE si.kept AND sn.subject_id = ANY(:subject))""", {"subject": f["subject"]})
     if f["term"]:
@@ -279,7 +279,7 @@ def conditions(f):
     if f.get("place_not_ids") is not None:
         c["place_not"] = ("NOT (s.id = ANY(:place_not_ids))", {"place_not_ids": f["place_not_ids"]})
     if f.get("subject_not"):
-        c["subject_not"] = ("""s.id NOT IN (SELECT si.speech_id FROM speech_items si
+        c["subject_not"] = ("""s.id NOT IN (SELECT si.speech_id FROM speech_item_list si
             JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
             WHERE si.kept AND sn.subject_id = ANY(:subject_not))""", {"subject_not": f["subject_not"]})
     if f.get("max_words"):
@@ -293,9 +293,9 @@ def conditions(f):
     if f.get("title_not"):
         c["title_not"] = ("coalesce(d.title, '') NOT ILIKE :title_not", {"title_not": like_pattern(f["title_not"])})
     if f.get("lang"):
-        c["lang"] = ("s.id IN (SELECT speech_id FROM speech_extractions WHERE language = ANY(:lang))", {"lang": f["lang"]})
+        c["lang"] = ("s.id IN (SELECT speech_id FROM speech_summaries WHERE language = ANY(:lang))", {"lang": f["lang"]})
     if f.get("lang_not"):  # As with party_not: a speech with no known language is left out.
-        c["lang_not"] = ("s.id IN (SELECT speech_id FROM speech_extractions WHERE language <> ALL(:lang_not))", {"lang_not": f["lang_not"]})
+        c["lang_not"] = ("s.id IN (SELECT speech_id FROM speech_summaries WHERE language <> ALL(:lang_not))", {"lang_not": f["lang_not"]})
     for key, col in (("state", "pa.state"), ("seat", "pa.seat")):
         if f.get(key):
             c[key] = (f"{col} = ANY(:{key})", {key: f[key]})
@@ -469,7 +469,7 @@ def facets(conn, conds, f, labels):
         p["tag_id"] = f["tag_id"]
         out["subject"] = [{"id": i, "label": lab, "n": n} for i, lab, n in conn.execute(text(f"""
             SELECT su.id, su.label, count(DISTINCT s.id) {from_sql(party)}
-            JOIN speech_items si ON si.speech_id = s.id AND si.kept
+            JOIN speech_item_list si ON si.speech_id = s.id AND si.kept
             JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
             JOIN subjects su ON su.id = sn.subject_id
             WHERE {w} AND su.parent_tag_id IN (SELECT id FROM tags WHERE id = :tag_id OR merged_into = :tag_id)
@@ -487,7 +487,7 @@ def named_facets(conn, conds, names):
                 f"SELECT pa.{name}, count(*) {from_sql(True)} WHERE {w} AND pa.{name} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1"), p)]
         elif name == "lang":
             out[name] = [{"lang": v, "label": LANG_LABELS.get(v, v), "n": n} for v, n in conn.execute(text(
-                f"SELECT e.language, count(*) {from_sql(party)} JOIN speech_extractions e ON e.speech_id = s.id "
+                f"SELECT e.language, count(*) {from_sql(party)} JOIN speech_summaries e ON e.speech_id = s.id "
                 f"WHERE {w} AND e.language IS NOT NULL GROUP BY 1 ORDER BY 2 DESC, 1"), p)]
         elif name == "member":
             out[name] = [{"id": i, "name": v, "n": n} for i, v, n in conn.execute(text(
@@ -497,7 +497,7 @@ def named_facets(conn, conds, names):
             def subject_rows(w=w, p=p, party=party):
                 return [{"id": i, "label": v, "n": n} for i, v, n in conn.execute(text(f"""
                     SELECT su.id, su.label, count(DISTINCT s.id) {from_sql(party)}
-                    JOIN speech_items si ON si.speech_id = s.id AND si.kept
+                    JOIN speech_item_list si ON si.speech_id = s.id AND si.kept
                     JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
                     JOIN subjects su ON su.id = sn.subject_id
                     WHERE {w} GROUP BY 1, 2 ORDER BY 3 DESC, 2"""), p)]
