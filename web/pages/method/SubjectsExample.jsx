@@ -38,7 +38,8 @@ export function markMentions(text, mentions) {
 // Then the TLDR types itself out. Then the label of the chips and each subject chip appear.
 // Each chip then shows the result of the check. A dropped subject turns red in the speech at the same time as its chip.
 // The final state holds for six seconds. The demo runs again and again.
-// The example comes from /api/method → examples.subjects.
+// The example comes from /api/method → examples.subjects. When dropped_included is false, the build could not read the
+// dropped subjects. The items are then only the kept subjects, and the label says so.
 export default function SubjectsExample({ example }) {
   const items = Array.isArray(example?.items) ? example.items : [];
   const summary = example?.summary || "";
@@ -84,6 +85,10 @@ export default function SubjectsExample({ example }) {
   const nRead = isStatic ? Infinity : read;
   const nShown = isStatic ? items.length : shown;
   const nJudged = isStatic ? items.length : judged;
+  const label =
+    example.dropped_included === false
+      ? "Subjects that the model named and the check kept"
+      : "Subjects that the model named, and the result of the check";
   let markIndex = 0;
 
   return (
@@ -123,7 +128,7 @@ export default function SubjectsExample({ example }) {
           {tldr === summary ? <span>{summary}</span> : <span aria-label={summary}>{tldr}</span>}
         </p>
       )}
-      <p className={nShown > 0 ? "method-box__label subjects-example__label" : "method-box__label subjects-example__label is-hidden"}>Subjects that the model named, and the result of the check</p>
+      <p className={nShown > 0 ? "method-box__label subjects-example__label" : "method-box__label subjects-example__label is-hidden"}>{label}</p>
       <ul className="subjects-example__items">
         {items.map((it, i) => {
           const cls = ["subjects-example__item"];

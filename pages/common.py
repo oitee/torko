@@ -114,7 +114,7 @@ def corpus_party_totals(conn):
     """
     def load():
         return dict(conn.execute(text(f"""
-            SELECT pa.party, count(*) FROM (SELECT DISTINCT speech_id FROM speech_item_list WHERE kept) k
+            SELECT pa.party, count(*) FROM (SELECT DISTINCT speech_id FROM speech_item_list) k
             JOIN speeches s ON s.id = k.speech_id JOIN debates d ON d.id = s.debate_id {PARTY_AT_DATE}
             WHERE pa.party IS NOT NULL GROUP BY 1""")).all())
     return cached("party_totals", load)
@@ -262,11 +262,11 @@ TAG_SPEECHES_SQL = """
 WITH ids AS (SELECT id FROM tags WHERE id = :id OR merged_into = :id),
 items AS (
     SELECT si.speech_id, si.source FROM speech_item_list si
-    WHERE si.kept AND si.tag_id IN (SELECT id FROM ids)
+    WHERE si.tag_id IN (SELECT id FROM ids)
     UNION ALL
     SELECT si.speech_id, si.source FROM speech_item_list si
     JOIN entity_name_list en ON en.id = si.entity_name_id
-    WHERE si.kept AND si.tag_id IS NULL AND en.link_status = 'linked' AND en.tag_id IN (SELECT id FROM ids)
+    WHERE si.tag_id IS NULL AND en.link_status = 'linked' AND en.tag_id IN (SELECT id FROM ids)
 )
 SELECT DISTINCT ON (speech_id) speech_id, source FROM items
 ORDER BY speech_id, CASE source WHEN 'llm' THEN 0 WHEN 'dictionary' THEN 1 ELSE 2 END
@@ -282,7 +282,7 @@ def year_tagged(conn):
     """Per calendar year of the debate date: the speeches with at least one kept item of any tag."""
     return cached("year_tagged", lambda: {int(y): n for y, n in conn.execute(text("""
         SELECT extract(year FROM d.debate_date), count(*) FROM debates d JOIN speeches s ON s.debate_id = d.id
-        WHERE d.debate_date IS NOT NULL AND EXISTS (SELECT 1 FROM speech_item_list si WHERE si.speech_id = s.id AND si.kept)
+        WHERE d.debate_date IS NOT NULL AND EXISTS (SELECT 1 FROM speech_item_list si WHERE si.speech_id = s.id)
         GROUP BY 1"""))})
 
 

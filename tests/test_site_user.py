@@ -73,7 +73,7 @@ def sample_keys(client):
         member = conn.execute(text("""SELECT person_id FROM app.speeches WHERE person_id IS NOT NULL
             GROUP BY 1 ORDER BY count(*) DESC LIMIT 1""")).scalar()
         speech, debate = conn.execute(text("""SELECT s.id, s.debate_id FROM app.speeches s
-            WHERE EXISTS (SELECT 1 FROM app.speech_item_list i WHERE i.speech_id = s.id AND i.kept)
+            WHERE EXISTS (SELECT 1 FROM app.speech_item_list i WHERE i.speech_id = s.id)
             ORDER BY s.id LIMIT 1""")).one()
         tag = conn.execute(text("""SELECT t.tag FROM app.subjects s JOIN app.tags t ON t.id = s.parent_tag_id
             ORDER BY s.n_speeches DESC LIMIT 1""")).scalar()
@@ -133,3 +133,20 @@ def test_each_api_route_answers_as_the_site_user(client):
         if resp.status_code != 200:
             failed[path] = resp.status_code
     assert failed == {}
+
+
+def test_the_method_example_leaves_out_the_dropped_subjects_for_the_site_user(site_engine, caplog):
+    """The site builds the Method page only when its file is absent. It cannot read the dropped subjects then."""
+    from db import get_engine
+    from pages.method import subjects_example
+    with get_engine().connect() as conn:
+        full = subjects_example(conn)
+    assert full["dropped_included"] is True
+    assert any(not i["kept"] for i in full["items"])
+    with site_engine.connect() as conn:
+        with caplog.at_level("WARNING", logger="pages.method"):
+            site = subjects_example(conn)
+    assert site["dropped_included"] is False
+    assert all(i["kept"] for i in site["items"])
+    assert [i["name"] for i in site["items"]] == [i["name"] for i in full["items"] if i["kept"]]
+    assert "leaves out the dropped subjects" in caplog.text

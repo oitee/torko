@@ -69,6 +69,19 @@ describe("SubjectsExample", () => {
     expect(screen.getAllByText("dropped")).toHaveLength(1);
   });
 
+  it("says that the check kept each subject when the dropped subjects are missing", () => {
+    const kept = EXAMPLE.items.filter((it) => it.kept);
+    const { container } = renderSubjects({ ...EXAMPLE, items: kept, dropped_included: false });
+    expect(screen.getByText("Subjects that the model named and the check kept")).toBeTruthy();
+    expect(screen.queryAllByText("dropped")).toHaveLength(0);
+    expect(container.querySelectorAll("mark.subjects-example__mark--dropped")).toHaveLength(0);
+  });
+
+  it("names the result of the check when the dropped subjects are included", () => {
+    renderSubjects({ ...EXAMPLE, dropped_included: true });
+    expect(screen.getByText("Subjects that the model named, and the result of the check")).toBeTruthy();
+  });
+
   it("shows nothing without subjects", () => {
     expect(renderSubjects({ ...EXAMPLE, items: [] }).container.innerHTML).toBe("");
   });

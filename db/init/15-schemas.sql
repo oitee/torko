@@ -81,12 +81,13 @@ ALTER VIEW speaker_periods SET SCHEMA pipeline;
 
 -- ---------- the views of the site ----------
 
--- The items of each speech, with only the columns that the site reads. The candidates, the judge answers, and the
--- raw model output stay in pipeline.speech_items. The view holds all rows, also the rows that are not kept,
--- because the Method page shows each item of one sample speech. The other pages filter on kept.
+-- The kept items of each speech, with only the columns that the site reads. The items that the check dropped, the
+-- judge answers, and the raw model output stay in pipeline.speech_items. The Method page shows the dropped items of
+-- one sample speech: scripts/build_snapshots.py reads them from pipeline.speech_items when it builds that page.
 CREATE VIEW app.speech_item_list AS
-SELECT id, speech_id, list, position, name, mention, mention_found, kept, source, tag_id, entity_name_id
-FROM pipeline.speech_items;
+SELECT id, speech_id, list, position, name, mention, mention_found, source, tag_id, entity_name_id
+FROM pipeline.speech_items
+WHERE kept;
 
 -- The entity names, with their link to a tag. The name vectors and the raw link answers stay in pipeline.
 CREATE VIEW app.entity_name_list AS
@@ -142,7 +143,7 @@ COMMENT ON TABLE pipeline.subject_parents IS 'kind: answer. The parent tag of ea
 COMMENT ON TABLE pipeline.subject_units IS 'kind: built. Only takes new rows. The name groups behind the subjects in use. Step: scripts/load_subjects.py. A later run cannot build an old set again.';
 COMMENT ON VIEW pipeline.speaker_periods IS 'kind: view. The periods of each chair role.';
 
-COMMENT ON VIEW app.speech_item_list IS 'kind: view. Reads pipeline.speech_items.';
+COMMENT ON VIEW app.speech_item_list IS 'kind: view. The kept rows of pipeline.speech_items.';
 COMMENT ON VIEW app.entity_name_list IS 'kind: view. Reads pipeline.entity_names.';
 COMMENT ON VIEW app.speech_summaries IS 'kind: view. Reads pipeline.speech_extractions.';
 

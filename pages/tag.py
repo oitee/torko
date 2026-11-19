@@ -96,7 +96,7 @@ def add_quotes_and_subjects(c, rows, tag_id):
         SELECT si.speech_id, su.label FROM speech_item_list si
         JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
         JOIN subjects su ON su.id = sn.subject_id
-        WHERE si.kept AND si.speech_id = ANY(:ids) AND su.parent_tag_id IN (SELECT id FROM tags WHERE id = :id OR merged_into = :id)
+        WHERE si.speech_id = ANY(:ids) AND su.parent_tag_id IN (SELECT id FROM tags WHERE id = :id OR merged_into = :id)
         ORDER BY si.speech_id, su.n_speeches DESC, su.label"""), {"ids": ids, "id": tag_id}):
         subj.setdefault(sid, label)  # the first row has the most speeches
     add_quotes(c, rows)
@@ -174,7 +174,7 @@ def tag_data(c, tag_id, term=None):
                 SELECT DISTINCT sn.subject_id, si.speech_id, extract(year FROM d.debate_date)::int AS y
                 FROM speech_item_list si JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
                 JOIN speeches s ON s.id = si.speech_id JOIN debates d ON d.id = s.debate_id
-                WHERE si.kept AND sn.subject_id = ANY(:sub) AND d.debate_date IS NOT NULL) x
+                WHERE sn.subject_id = ANY(:sub) AND d.debate_date IS NOT NULL) x
             GROUP BY 1, 2"""), {"sub": [r["id"] for r in subjects]}):
             peaks.setdefault(sub_id, {})[year] = n
         peaks = {k: peak_year(v) for k, v in peaks.items()}

@@ -234,7 +234,7 @@ Three tables hold rows that the site needs and columns that it does not need. Th
 
 | View | Reads | Gives |
 |---|---|---|
-| `app.speech_item_list` | `pipeline.speech_items` | The items of each speech, with no judge answers and no raw model output. |
+| `app.speech_item_list` | `pipeline.speech_items` | The kept items of each speech, with no judge answers and no raw model output. |
 | `app.entity_name_list` | `pipeline.entity_names` | Each entity name and its link to a tag, with no name vector. |
 | `app.speech_summaries` | `pipeline.speech_extractions` | The summary and the language of each speech. |
 

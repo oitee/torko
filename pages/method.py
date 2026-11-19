@@ -3,12 +3,16 @@
 The page explains how Torko works, step by step. Each step shows one figure with its denominator.
 The figures over the whole data are cached, because they change only when new data loads.
 """
+import logging
+
 from sqlalchemy import text
 
 from legacy_hindi import decode_legacy_hindi
 from pages.common import cached, slug, speech_tags_cte, tidy_title
 from pages.prebuilt import prebuilt_route
 from pages.home import corpus_figures
+
+log = logging.getLogger(__name__)
 
 # A speech of this many words or more gets a TLDR and tags. The same threshold as on every other page.
 MIN_WORDS = 50
@@ -57,6 +61,8 @@ COUNTS_NOTE = (
     "examples.legacy.source_text is fixed text from a stored page. examples.legacy.text is its decoded form. "
     "examples.speech.turns lists every turn inside one speech: own is true for the turns of the member. "
     "examples.subjects.items lists the subjects that the model named for one speech, with kept from the check. "
+    "examples.subjects.dropped_included is false when the build could not read the dropped subjects: items then holds "
+    "only the kept subjects. "
     "examples.subject_group.names lists the most frequent names joined into one specific subject."
 )
 
@@ -161,9 +167,17 @@ def subjects_example(conn, speech_id=None):
     body = conn.execute(text("SELECT string_agg(text, ' ' ORDER BY seq) FROM turns WHERE speech_id = :i"),
                         {"i": speech_id}).scalar()
     summary = conn.execute(text("SELECT summary FROM speech_summaries WHERE speech_id = :i"), {"i": speech_id}).scalar()
-    rows = conn.execute(text("""
+    # The dropped subjects are only in pipeline.speech_items. scripts/build_snapshots.py can read that table. The site
+    # user cannot. When the site builds this page because its file is absent, the example shows the kept subjects only.
+    full = conn.execute(text("SELECT has_schema_privilege(current_user, 'pipeline', 'USAGE')")).scalar()
+    if not full:
+        log.warning("The Method example leaves out the dropped subjects, because this user cannot read the pipeline. "
+                    "Run scripts/build_snapshots.py to build the page with them.")
+    items_sql = ("(SELECT speech_id, name, mention, kept, entity_name_id, source, list, position FROM pipeline.speech_items)" if full
+                 else "(SELECT speech_id, name, mention, true AS kept, entity_name_id, source, list, position FROM speech_item_list)")
+    rows = conn.execute(text(f"""
         SELECT si.name, si.mention, si.kept, tg.tag, sub.label AS subject
-        FROM speech_item_list si
+        FROM {items_sql} si
         LEFT JOIN entity_name_list en ON en.id = si.entity_name_id
         LEFT JOIN tags tg ON tg.id = en.tag_id AND en.link_status = 'linked'
         LEFT JOIN subject_names sn ON sn.entity_name_id = en.id
@@ -174,7 +188,7 @@ def subjects_example(conn, speech_id=None):
               "tag": r["tag"], "tag_slug": slug(r["tag"]) if r["tag"] else None} for r in rows]
     return {"speech_id": s["id"], "member_id": s["person_id"], "member": s["member"],
             "date": str(s["debate_date"]) if s["debate_date"] else None, "debate": tidy_title(s["title"]),
-            "words": s["word_count"], "text": body, "summary": summary, "items": items}
+            "words": s["word_count"], "text": body, "summary": summary, "items": items, "dropped_included": bool(full)}
 
 
 def subject_group_example(conn, subject_id=None):

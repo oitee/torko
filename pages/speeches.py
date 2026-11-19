@@ -230,7 +230,7 @@ def conditions(f):
     if f["subject"]:
         c["subject"] = ("""s.id IN (SELECT si.speech_id FROM speech_item_list si
             JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
-            WHERE si.kept AND sn.subject_id = ANY(:subject))""", {"subject": f["subject"]})
+            WHERE sn.subject_id = ANY(:subject))""", {"subject": f["subject"]})
     if f["term"]:
         c["term"] = ("d.loksabha = ANY(:term)", {"term": f["term"]})
     if f["session"]:
@@ -281,7 +281,7 @@ def conditions(f):
     if f.get("subject_not"):
         c["subject_not"] = ("""s.id NOT IN (SELECT si.speech_id FROM speech_item_list si
             JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
-            WHERE si.kept AND sn.subject_id = ANY(:subject_not))""", {"subject_not": f["subject_not"]})
+            WHERE sn.subject_id = ANY(:subject_not))""", {"subject_not": f["subject_not"]})
     if f.get("max_words"):
         c["max_words"] = ("s.word_count <= :max_words", {"max_words": f["max_words"]})
     if f.get("date_from"):
@@ -469,7 +469,7 @@ def facets(conn, conds, f, labels):
         p["tag_id"] = f["tag_id"]
         out["subject"] = [{"id": i, "label": lab, "n": n} for i, lab, n in conn.execute(text(f"""
             SELECT su.id, su.label, count(DISTINCT s.id) {from_sql(party)}
-            JOIN speech_item_list si ON si.speech_id = s.id AND si.kept
+            JOIN speech_item_list si ON si.speech_id = s.id
             JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
             JOIN subjects su ON su.id = sn.subject_id
             WHERE {w} AND su.parent_tag_id IN (SELECT id FROM tags WHERE id = :tag_id OR merged_into = :tag_id)
@@ -497,7 +497,7 @@ def named_facets(conn, conds, names):
             def subject_rows(w=w, p=p, party=party):
                 return [{"id": i, "label": v, "n": n} for i, v, n in conn.execute(text(f"""
                     SELECT su.id, su.label, count(DISTINCT s.id) {from_sql(party)}
-                    JOIN speech_item_list si ON si.speech_id = s.id AND si.kept
+                    JOIN speech_item_list si ON si.speech_id = s.id
                     JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
                     JOIN subjects su ON su.id = sn.subject_id
                     WHERE {w} GROUP BY 1, 2 ORDER BY 3 DESC, 2"""), p)]

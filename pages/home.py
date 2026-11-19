@@ -73,7 +73,7 @@ def home_page(conn, args):
         tot AS (SELECT count(DISTINCT si.speech_id) FILTER (WHERE d.session = :s) AS ses,
                        count(DISTINCT si.speech_id) AS term
                 FROM speech_item_list si JOIN speeches s ON s.id = si.speech_id JOIN debates d ON d.id = s.debate_id
-                WHERE si.kept AND d.loksabha = :t)
+                WHERE d.loksabha = :t)
         SELECT t.tag, t.type, count(*) FILTER (WHERE st.session = :s) AS n_ses, count(*) AS n_term,
                (count(*) FILTER (WHERE st.session = :s))::float / tot.ses / (count(*)::float / tot.term) AS lift
         FROM st JOIN tags t ON t.id = st.tag_id CROSS JOIN tot

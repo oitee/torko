@@ -82,7 +82,7 @@ def session_coverage(conn):
             days.setdefault((term, session), []).append((day, n))
         counts = {(r[0], r[1]): (r[2], r[3]) for r in conn.execute(text("""
             SELECT d.loksabha, d.session, count(*) AS speeches,
-                   count(*) FILTER (WHERE EXISTS (SELECT 1 FROM speech_item_list si WHERE si.speech_id = s.id AND si.kept)) AS tagged
+                   count(*) FILTER (WHERE EXISTS (SELECT 1 FROM speech_item_list si WHERE si.speech_id = s.id)) AS tagged
             FROM debates d JOIN speeches s ON s.debate_id = d.id GROUP BY 1, 2"""))}
         keys = sorted(set(days) | set(counts) | {(r[0], r[1]) for r in conn.execute(text("SELECT DISTINCT loksabha, session FROM debates"))})
         out = []
@@ -273,7 +273,7 @@ def trends_race(conn, args):
         tagged = {int(m): n for m, n in conn.execute(text("""
             SELECT (extract(year FROM d.debate_date) * 12 + extract(month FROM d.debate_date) - 1)::int, count(*)
             FROM debates d JOIN speeches s ON s.debate_id = d.id
-            WHERE d.debate_date IS NOT NULL AND EXISTS (SELECT 1 FROM speech_item_list si WHERE si.speech_id = s.id AND si.kept)
+            WHERE d.debate_date IS NOT NULL AND EXISTS (SELECT 1 FROM speech_item_list si WHERE si.speech_id = s.id)
             GROUP BY 1"""))}
         return race_frames(rows, tagged)
     out = cached("trends_race", load)

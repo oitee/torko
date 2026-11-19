@@ -85,7 +85,7 @@ def member_counts(conn, s, first_tag):
             mine AS (
                 SELECT DISTINCT x.id, dx.debate_date, x.debate_id, x.seq_start
                 FROM speeches x JOIN debates dx ON dx.id = x.debate_id
-                JOIN speech_item_list si ON si.speech_id = x.id AND si.kept
+                JOIN speech_item_list si ON si.speech_id = x.id
                 LEFT JOIN entity_name_list en ON en.id = si.entity_name_id AND en.link_status = 'linked'
                 WHERE x.person_id = :p AND COALESCE(si.tag_id, en.tag_id) IN (SELECT id FROM ids))
             SELECT count(*) AS n,
@@ -129,7 +129,7 @@ def speech_page(conn, speech_id, args=None):
         LEFT JOIN subject_names sn ON sn.entity_name_id = si.entity_name_id
         LEFT JOIN subjects su ON su.id = sn.subject_id
         LEFT JOIN tags pt ON pt.id = su.parent_tag_id
-        WHERE si.speech_id = :i AND si.kept AND kt.id IS NOT NULL
+        WHERE si.speech_id = :i AND kt.id IS NOT NULL
         ORDER BY si.id"""), {"i": speech_id}).mappings().all()
     items = [{"tag": r["tag"], "source": r["source"], "item_name": r["item_name"],
               "mention": r["mention"] or None, "mention_found": r["mention_found"],
