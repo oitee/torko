@@ -19,7 +19,8 @@ Subcommands:
   approach-a  Join the units of every pair with a centre distance below t, for several t. Score each t
               with the labelled name pairs of tags/subject_groups/eval/.
   subjects    Join the units of every `same` answer of the join step, but never across a pair with a `different`
-              answer. Write results/subjects_v1.tsv with one row per subject.
+              answer. Write results/subjects_v1.tsv with one row per subject. The column unit_keys holds the
+              name IDs of each unit, so scripts/load_subjects.py can save the units in the table subject_units.
   ask-labels  Ask the LLM for a short label of each subject of results/subjects_v1.tsv with 2 or more names and no
               stored label for its exact set of names (prompt prompts/label_v2.md), check each label, and store
               the labels in the table subject_labels. The same options as `ask`. Run it after `subjects`.
@@ -346,12 +347,13 @@ def subjects(args) -> None:
                      "label_auto": info[members[0]][0], "parent_tag": parent or "", "parent_share": round(share, 3),
                      "other_tags": "; ".join(others),
                      "names": " | ".join(f"{info[m][0]} ({len(speeches[m])})" for m in members),
-                     "name_ids": " ".join(str(m) for m in members)})
+                     "name_ids": " ".join(str(m) for m in members),
+                     "unit_keys": " | ".join(unit_key(units[i]) for i in sorted(s))})
     rows.sort(key=lambda r: (-r["n_speeches"], r["label_auto"]))
     for n, r in enumerate(rows, 1):
         r["subject_id"] = f"S{n:05d}"
     cols = ["subject_id", "label_auto", "n_units", "n_names", "n_speeches", "n_debates", "parent_tag",
-            "parent_share", "other_tags", "units", "names", "name_ids"]
+            "parent_share", "other_tags", "units", "names", "name_ids", "unit_keys"]
     with (RESULTS / "subjects_v1.tsv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, delimiter="\t")
         w.writeheader()

@@ -22,11 +22,14 @@ no other unit to the subject. If it does, the copied answers match nothing and d
 Copies are added. No stored answer is deleted. A copied pair answer gets the prompt version `carry` and the old pair
 in carried_from.
 
+The old units and the old subjects come from the newest set of the table subject_units. scripts/load_subjects.py
+saves that set when it loads the subjects. The centres of the old units come from the vectors in entity_names.
+The new units come from the cache file of scripts/subject_join.py candidates.
+
     source .venv/bin/activate && set -a && source .env && set +a
-    python3 scripts/subject_carry.py snapshot --out <old.pkl>            # before the new speeches are loaded
     python3 scripts/subject_join.py candidates --cache <new.pkl>         # after stage 5 (step 7)
-    python3 scripts/subject_carry.py sort --old <old.pkl> --new <new.pkl>           # report only
-    python3 scripts/subject_carry.py sort --old <old.pkl> --new <new.pkl> --apply   # copy the answers
+    python3 scripts/subject_carry.py sort --new <new.pkl>                # report only
+    python3 scripts/subject_carry.py sort --new <new.pkl> --apply        # copy the answers
 """
 from __future__ import annotations
 
@@ -170,6 +173,14 @@ def copy_keyed_rows(rows: list, smap: dict, col: str = "name_ids") -> list:
     return out
 
 
+def centres(units: list, mat, ids: list):
+    """The normalised mean vector of each unit. mat: normalised vectors, one row for each name ID of ids."""
+    import numpy as np
+    pos = {m: i for i, m in enumerate(ids)}
+    cen = np.stack([mat[[pos[m] for m in u]].mean(0) for u in units])
+    return cen / np.linalg.norm(cen, axis=1, keepdims=True)
+
+
 # ---------- files and database ----------
 
 def read_tsv(path: Path) -> tuple[list, list]:
@@ -184,52 +195,38 @@ def append_tsv(path: Path, cols: list, rows: list, backup_tag: str) -> None:
         csv.DictWriter(f, fieldnames=cols, delimiter="\t").writerows(rows)
 
 
-def snapshot(args) -> None:
-    from sqlalchemy import text
-    from db import get_engine
-    from scripts.subject_join import build_units
-    with get_engine().connect() as conn:
-        b = build_units(conn)
-        subs = {}
-        for key, nid in conn.execute(text("""SELECT s.subject_key, n.entity_name_id FROM subjects s
-                JOIN subject_names n ON n.subject_id = s.id""")):
-            subs.setdefault(key, []).append(nid)
-    pos = {m: i for i, m in enumerate(b["ids"])}
-    import numpy as np
-    cen = np.stack([b["mat"][[pos[m] for m in u]].mean(0) for u in b["units"]])
-    cen /= np.linalg.norm(cen, axis=1, keepdims=True)
-    with args.out.open("wb") as f:
-        pickle.dump({"units": b["units"], "centres": cen, "subjects": subs, "info": b["info"]}, f)
-    keys = {unit_key(u) for u in b["units"]}
-    rows = stored_rows()
-    hit = sum(r["name_ids_a"] in keys and r["name_ids_b"] in keys for r in rows)
-    print(f"old units {len(b['units'])}, old subjects {len(subs)}; stored pair rows that match these units: "
-          f"{hit} of {len(rows)}")
-
-
 def sort(args) -> None:
     import numpy as np
     from sqlalchemy import text
     from db import get_engine
+    from scripts.subject_answers import read_unit_rows, unit_record
     from scripts.subject_groups import load_vectors
-    old = pickle.load(args.old.open("rb"))
     new = pickle.load(args.new.open("rb"))
-    old_units, new_units, cen = old["units"], new["units"], old["centres"]
-    owner = {m for u in old_units for m in u}
-    extra = sorted({m for u in new_units for m in u if m not in owner})
+    new_units = new["units"]
     with get_engine().connect() as conn:
+        unit_rows = read_unit_rows(conn)
+        if not unit_rows:
+            raise SystemExit("the table subject_units holds no units. scripts/load_subjects.py saves them.")
+        old_units, old_subjects = unit_record(unit_rows)
+        owner = {m for u in old_units for m in u}
+        extra = sorted({m for u in new_units for m in u if m not in owner})
         vec = dict(zip(extra, load_vectors(conn, extra))) if extra else {}
+        cen = centres(old_units, load_vectors(conn, sorted(owner)), sorted(owner))
+        known = {m for m in owner if m not in new["info"]}
+        old_names = dict(conn.execute(text("SELECT id, name FROM entity_names WHERE id = ANY(:ids)"),
+                                      {"ids": sorted(known)}).fetchall()) if known else {}
+    print(f"old units {len(old_units)}, old subjects {len(old_subjects)} (the newest set of subject_units)")
 
     def dist(i, m):
         return float(1.0 - cen[i] @ vec[m]) if m in vec else 2.0
 
     results = classify_units(old_units, new_units, dist, args.max_dist, args.max_growth)
     umap = unit_map(old_units, new_units, results)
-    smap, why = carry_subjects(old["subjects"], old_units, umap, args.max_growth)
+    smap, why = carry_subjects(old_subjects, old_units, umap, args.max_growth)
     counts = Counter(r["status"] for r in results)
     print(f"new units {len(new_units)}: " + ", ".join(f"{k} {counts[k]}" for k in (SAME, KEPT, FAR, GREW, CHANGED)))
-    print(f"old subjects {len(old['subjects'])}: " + ", ".join(f"{k} {v}" for k, v in why.most_common()))
-    info = {**old["info"], **new["info"]}
+    print(f"old subjects {len(old_subjects)}: " + ", ".join(f"{k} {v}" for k, v in why.most_common()))
+    info = {**{m: (n,) for m, n in old_names.items()}, **new["info"]}
     tag = args.tag or date.today().isoformat()
     report = RESULTS / f"carry_units_{tag}.tsv"
     with report.open("w", newline="") as f:
@@ -278,17 +275,15 @@ def sort(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["snapshot", "sort"])
-    ap.add_argument("--out", type=Path)
-    ap.add_argument("--old", type=Path)
-    ap.add_argument("--new", type=Path)
+    ap.add_argument("command", choices=["sort"])
+    ap.add_argument("--new", type=Path, required=True, help="the cache file of scripts/subject_join.py candidates")
     ap.add_argument("--max-dist", type=float, default=MAX_DIST)
     ap.add_argument("--max-growth", type=float, default=MAX_GROWTH)
     ap.add_argument("--sample", type=int, default=15)
     ap.add_argument("--tag", help="suffix of the report and the backups (default: today)")
     ap.add_argument("--apply", action="store_true")
     args = ap.parse_args()
-    {"snapshot": snapshot, "sort": sort}[args.command](args)
+    sort(args)
 
 
 if __name__ == "__main__":

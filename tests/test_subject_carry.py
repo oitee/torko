@@ -114,3 +114,12 @@ def test_a_copied_label_names_the_old_subject_key():
     rows = [{"subject_key": "1 2", "label": "Dues", "source": "llm"}, {"subject_key": "3 4", "label": "Fares", "source": "llm"}]
     copies, olds = copied_labels(rows, {"1 2": "1 2 9", "3 4": "3 4"})
     assert copies == [{"subject_key": "1 2 9", "label": "Dues", "source": "llm"}] and olds == ["1 2"]
+
+
+def test_centre_is_the_normalised_mean_of_the_unit_vectors():
+    import numpy as np
+    from scripts.subject_carry import centres
+    mat = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 0.0]], dtype=np.float32)
+    cen = centres([[10, 20], [30]], mat, [10, 20, 30])
+    assert np.allclose(cen[0], [2 ** -0.5, 2 ** -0.5])
+    assert np.allclose(cen[1], [1.0, 0.0])

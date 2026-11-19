@@ -5,6 +5,9 @@ and the name IDs of each subject from tags/subject_groups/results/subjects_v1.ts
 It replaces every row of both tables in one transaction, so a run after a rebuild leaves no old subject.
 The parent tag of each subject comes from the table subject_parents (scripts/subject_parents.py), by subject key.
 A subject that the decision model did not decide yet has no parent. It calls no model.
+In the same transaction, it saves the units of each subject (the column unit_keys of subjects_v1.tsv) in the table
+subject_units. The next monthly run reads them in scripts/subject_carry.py sort, to keep the answers of a unit that
+only gained close names.
 
     source .venv/bin/activate && set -a && source .env && set +a
     python3 scripts/load_subjects.py --dry-run
@@ -21,6 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import text
 
+from scripts.subject_answers import add_units, check_unit_rows, unit_rows
+
 RESULTS = Path(__file__).resolve().parent.parent / "tags" / "subject_groups" / "results"
 
 
@@ -35,6 +40,16 @@ def subject_rows(final_rows: list, name_ids: dict) -> list:
     return out
 
 
+def subject_units(final_rows: list, unit_keys: dict) -> dict:
+    """subject key -> the keys of its units. unit_keys: subject_id -> the unit_keys text of subjects_v1.tsv."""
+    out = {}
+    for r in final_rows:
+        units = [u.strip() for u in unit_keys[r["subject_id"]].split("|")]
+        key = " ".join(map(str, sorted(int(m) for u in units for m in u.split())))
+        out[key] = units
+    return out
+
+
 SYNC_PARENTS = """UPDATE subjects s SET parent_tag_id = p.parent_tag_id
     FROM subject_parents p WHERE p.subject_key = s.subject_key AND s.parent_tag_id IS DISTINCT FROM p.parent_tag_id"""
 
@@ -45,13 +60,20 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     final_rows = list(csv.DictReader((RESULTS / "subjects_final_v1.tsv").open(), delimiter="\t"))
-    name_ids = {r["subject_id"]: r["name_ids"].split() for r in csv.DictReader((RESULTS / "subjects_v1.tsv").open(), delimiter="\t")}
+    sub_rows = list(csv.DictReader((RESULTS / "subjects_v1.tsv").open(), delimiter="\t"))
+    if sub_rows and "unit_keys" not in sub_rows[0]:
+        raise SystemExit("subjects_v1.tsv has no column unit_keys. Run scripts/subject_join.py subjects again.")
+    name_ids = {r["subject_id"]: r["name_ids"].split() for r in sub_rows}
     engine = get_engine()
     rows = subject_rows(final_rows, name_ids)
+    units = unit_rows(subject_units(final_rows, {r["subject_id"]: r["unit_keys"] for r in sub_rows}))
+    bad = check_unit_rows(units)
+    if bad:
+        raise SystemExit(f"{len(bad)} problems in the units, for example {bad[0]}")
     with engine.connect() as conn:
         decided = {k for (k,) in conn.execute(text("SELECT subject_key FROM subject_parents"))}
     print(f"subjects {len(rows)}, names {sum(len(r['names']) for r in rows)}, "
-          f"with a parent decision {sum(r['key'] in decided for r in rows)}")
+          f"with a parent decision {sum(r['key'] in decided for r in rows)}, units {len(units)}")
     if args.dry_run:
         return
     with engine.begin() as conn:
@@ -63,7 +85,8 @@ def main() -> None:
             conn.execute(text("INSERT INTO subject_names (entity_name_id, subject_id) VALUES (:n, :s)"),
                          [{"n": n, "s": sid} for n in r["names"]])
         conn.execute(text(SYNC_PARENTS))
-    print("loaded")
+        n_units = add_units(conn, units)
+    print(f"loaded. units saved {n_units} (0 when the set equals the newest saved set)")
 
 
 if __name__ == "__main__":

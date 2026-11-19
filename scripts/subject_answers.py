@@ -1,5 +1,6 @@
 """Read and add the stored answers of the subject steps: the join step and the chain step (the table
-subject_pair_answers), and the label step (the table subject_labels).
+subject_pair_answers), and the label step (the table subject_labels). Also the units of the subjects in use (the table
+subject_units).
 
 Each answer says whether two groups of entity names are one specific subject. A group is keyed by its entity name IDs,
 sorted and joined by spaces. The table only takes new rows. When the rows of one pair disagree, `different` wins:
@@ -137,3 +138,68 @@ def add_labels(conn, rows: list[dict], prompt_version: str, model_id: int | None
         newest[r["subject_key"]] = (r["label"], r["source"])
         added += 1
     return added
+
+
+# ---------- the units of the subjects in use (the table subject_units) ----------
+
+def unit_rows(subject_units: dict[str, list[str]]) -> list[dict]:
+    """subject_units: subject key -> the keys of its units. Return one row for each unit."""
+    return [{"name_ids": u, "subject_key": k} for k, units in subject_units.items() for u in units]
+
+
+def check_unit_rows(rows: list[dict]) -> list[str]:
+    """The problems of a full set of unit rows. An empty list means that the set is good.
+    Each key must be a sorted list of name IDs, a name must be in one unit only, and the units of a subject must
+    give exactly the names of its subject key."""
+    problems = []
+    seen, by_subject = set(), {}
+    for r in rows:
+        for col in ("name_ids", "subject_key"):
+            parts = str(r.get(col, "")).split(" ")
+            if not all(p.isdigit() for p in parts):
+                problems.append(f"{col} is not a list of name IDs: {r.get(col)!r}")
+            elif parts != sorted(parts, key=int) or len(set(parts)) != len(parts):
+                problems.append(f"{col} is not sorted, or holds an ID twice: {r.get(col)!r}")
+        names = set(str(r.get("name_ids", "")).split(" "))
+        if names & seen:
+            problems.append(f"a name is in two units: {sorted(names & seen, key=str)[:3]}")
+        seen |= names
+        by_subject.setdefault(r.get("subject_key"), set()).update(names)
+    for key, names in by_subject.items():
+        if set(str(key).split(" ")) != names:
+            problems.append(f"the units of subject {str(key)[:40]!r} do not give its names")
+    return problems
+
+
+def unit_record(rows: list[dict]) -> tuple[list[list[int]], dict[str, list[int]]]:
+    """(units, subjects) of one set of rows. units: lists of name IDs. subjects: subject key -> its name IDs."""
+    units = [[int(m) for m in r["name_ids"].split()] for r in rows]
+    subjects = {}
+    for r, u in zip(rows, units):
+        subjects.setdefault(r["subject_key"], []).extend(u)
+    return units, {k: sorted(v) for k, v in subjects.items()}
+
+
+def read_unit_rows(conn) -> list[dict]:
+    """The rows of the newest set of the table subject_units, in the order of their IDs. Empty when no set exists."""
+    from sqlalchemy import text
+    rows = conn.execute(text("""SELECT name_ids, subject_key FROM subject_units
+        WHERE saved_at = (SELECT max(saved_at) FROM subject_units) ORDER BY id""")).mappings()
+    return [dict(r) for r in rows]
+
+
+def add_units(conn, rows: list[dict]) -> int:
+    """Add a full set of unit rows, unless it equals the newest set. Returns the count of added rows.
+    The caller owns the transaction: use engine.begin(), with the load of the table subjects."""
+    from sqlalchemy import text
+    bad = check_unit_rows(rows)
+    if bad:
+        raise ValueError(f"{len(bad)} problems in the units, for example {bad[0]}")
+    if not rows:
+        raise ValueError("an empty set of units")
+    newest = {(r["name_ids"], r["subject_key"]) for r in read_unit_rows(conn)}
+    if newest == {(r["name_ids"], r["subject_key"]) for r in rows}:
+        return 0
+    conn.execute(text("INSERT INTO subject_units (name_ids, subject_key) VALUES (:name_ids, :subject_key)"),
+                 [{"name_ids": r["name_ids"], "subject_key": r["subject_key"]} for r in rows])
+    return len(rows)

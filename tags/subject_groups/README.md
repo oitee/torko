@@ -127,11 +127,12 @@ The stored answers of the subject steps (joins, cannot-links, labels, tag review
 
 A group that fails a check goes to the join, label, and parent steps again. A subject keeps its answers when each of its groups keeps them, and the subject grows by 50% or less.
 
+The old groups come from the table `subject_units` (`db/init/14-subject-units.sql`). `scripts/load_subjects.py` saves the groups of each subject there, in the same transaction that loads the subjects. So the record of the old groups always matches the subjects in use, and no file is needed. The table only takes new rows. The newest set is the set in use. The centres of the old groups come from the name vectors in `entity_names`.
+
 ```bash
-python3 scripts/subject_carry.py snapshot --out <old.pkl>        # before the new answers are loaded
 python3 scripts/subject_join.py candidates --cache <new.pkl>     # after the new names are linked
-python3 scripts/subject_carry.py sort --old <old.pkl> --new <new.pkl>           # counts and a sample to read
-python3 scripts/subject_carry.py sort --old <old.pkl> --new <new.pkl> --apply   # copy the answers
+python3 scripts/subject_carry.py sort --new <new.pkl>            # counts and a sample to read
+python3 scripts/subject_carry.py sort --new <new.pkl> --apply    # copy the answers
 ```
 
 `--apply` adds copies and deletes nothing. It saves a backup of each data file first.
