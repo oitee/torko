@@ -7,7 +7,7 @@ reaches --min-second. A pair with a merged tag is left out.
 
 Steps:
   ask            Ask the LLM about each pair with no row in pipeline.tag_pair_answers, and store the marks there.
-                 The marks: merge, broad_narrow, related, different (prompt tags/near_duplicates/prompts/merge_v1.md).
+                 The marks: merge, broad_narrow, related, different (prompt tags/near_duplicates/prompts/merge_v2.md).
   recheck        Ask the LLM again about a sample of stored marks, and print the agreement. It writes no table.
   review-export  Write each `merge` mark with no decision to a review file outside git.
   review-import  Store the decisions of a filled review file in pipeline.tag_merge_decisions.
@@ -45,7 +45,7 @@ from tag_merges import add_decisions, check_decision, load_groups, read_decision
 
 FOLDER = REPO / "tags" / "near_duplicates"
 RUNS = FOLDER / "runs"
-PROMPT = FOLDER / "prompts" / "merge_v1.md"
+PROMPT = FOLDER / "prompts" / "merge_v2.md"
 NONE = "NONE"
 MIN_SUM = 0.7
 MIN_SECOND = 0.2

@@ -12,7 +12,7 @@ Stage 5 of the tag pipeline (`tags/linking/`) links each entity name from a spee
 |---|---|---|
 | The mark of a model on each pair of tags | The table `pipeline.tag_pair_answers` | `scripts/split_vote_pairs.py ask` |
 | The decision of a person on each `merge` mark, and the kept tag of a group | The table `pipeline.tag_merge_decisions` | `scripts/split_vote_pairs.py review-import` |
-| The rules of the model | `prompts/merge_v1.md` (in git) | A person |
+| The rules of the model | `prompts/merge_v2.md` (in git) | A person |
 | The raw answers of a run, and the review files | `runs/` (git ignores it) | The script |
 
 No step writes a file into git. Both tables only take new rows. A later decision about the same pair replaces the earlier one, and the earlier row stays in the record.

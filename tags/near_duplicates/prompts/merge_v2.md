@@ -1,6 +1,6 @@
 # Prompt merge_v2: which tag pairs to merge
 
-This prompt holds the rules of merge_v1 (the guide of the reviewer agents of 18 October 2026), and rules 7 to 10 from the manual review of 18 October 2026.
+This prompt holds the rules of the guide that the reviewer agents used on 18 October 2026 (the prompt merge_v1, which git history holds), and rules 7 to 10 from the manual review of 18 October 2026.
 
 ## The background
 
