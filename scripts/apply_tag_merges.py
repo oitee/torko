@@ -1,4 +1,4 @@
-"""Apply the accepted merges of near-duplicate tags to the database. This script calls no model.
+"""Apply the accepted merges of near-duplicate tags (pipeline.tag_merge_decisions) to the table tags. This script calls no model.
 
 For each group (tag_merges.py), the kept tag gets the names and aliases of the merged tags as aliases, and a new
 name or type when the group has one. Each merged tag gets status 'merged' and merged_into = the kept tag.
@@ -61,9 +61,9 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="print the counts and write nothing")
     ap.add_argument("--split-p", type=float, default=LINK_P)
     args = ap.parse_args()
-    groups = load_groups()
     engine = get_engine()
     with engine.begin() as conn:
+        groups = load_groups(conn)
         tags = {r.tag: dict(r._mapping) for r in conn.execute(text(
             "SELECT id, tag, type, aliases, status, merged_into FROM tags"))}
         errors = check_names(groups, tags)

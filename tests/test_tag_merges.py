@@ -3,7 +3,8 @@ import pytest
 from scripts.apply_tag_merges import check_names, split_group
 from scripts.link_entities import norm_name
 from scripts.load_tags import apply_groups
-from tag_merges import load_groups, merged_aliases, resolve
+from tag_merges import (add_decisions, check_decision, current_decisions, load_groups, merged_aliases,
+                        read_decisions, resolve)
 
 
 def m(a, b, new_name="", new_type="", note=""):
@@ -53,11 +54,64 @@ def test_a_target_row_for_a_tag_in_no_group_is_an_error():
         resolve([m("A", "B")], [{"target": "C", "new_name": ""}])
 
 
-def test_the_real_files_resolve():
-    groups = load_groups()
+def test_the_decisions_in_the_database_resolve():
+    from db import get_engine
+    try:
+        conn = get_engine().connect()
+    except Exception as exc:  # no database on this machine
+        pytest.skip(f"no database: {exc!s:.80}")
+    with conn:
+        groups = load_groups(conn)
     assert len(groups) == 173 and sum(len(g.members) for g in groups) == 183
     finals = [g.final_name for g in groups]
     assert len(set(finals)) == len(finals)
+
+
+def d(decision, a, b, new_name=None, new_type=None, reason=None):
+    return {"decision": decision, "tag_from": a, "tag_into": b, "new_name": new_name, "new_type": new_type,
+            "reason": reason}
+
+
+def test_the_newest_decision_of_a_pair_wins_in_both_orders():
+    merges, _ = current_decisions([d("merge", "Rail Budget", "Railway Budget"), d("no", "Railway Budget", "Rail Budget")])
+    assert merges == []
+    merges, _ = current_decisions([d("no", "Rail Budget", "Railway Budget"),
+                                   d("merge", "Railway Budget", "Rail Budget", reason="one budget")])
+    assert merges == [{"tag_from": "Railway Budget", "tag_into": "Rail Budget", "new_name": "", "new_type": "",
+                       "note": "one budget"}]
+
+
+def test_the_newest_target_row_of_a_tag_wins():
+    _, targets = current_decisions([d("target", None, "Tribals"), d("target", None, "Tribals", "Adivasis")])
+    assert targets == [{"target": "Tribals", "new_name": "Adivasis", "note": ""}]
+
+
+def test_check_decision_gives_a_clear_problem():
+    assert check_decision(d("merge", "A", "B"), {"A", "B"}) == []
+    assert check_decision(d("maybe", "A", "B")) == ["unknown decision 'maybe'"]
+    assert "tag_from and tag_into are the same tag" in check_decision(d("merge", "A", "A"))
+    assert any("target row" in p for p in check_decision(d("target", "A", "B")))
+    assert any("no new name" in p for p in check_decision(d("no", "A", "B", new_name="C")))
+    assert check_decision(d("merge", "A", "Z"), {"A"}) == ["tag 'Z' is not in the table tags"]
+
+
+def test_add_decisions_skips_a_decision_equal_to_the_newest_one_and_sorts_a_no_pair():
+    from db import get_engine
+    try:
+        conn = get_engine().connect()
+    except Exception as exc:  # no database on this machine
+        pytest.skip(f"no database: {exc!s:.80}")
+    with conn:
+        trans = conn.begin()
+        try:
+            assert add_decisions(conn, [d("no", "Zz test", "Aa test")]) == 1
+            assert add_decisions(conn, [d("no", "Aa test", "Zz test")]) == 0
+            assert add_decisions(conn, [d("merge", "Zz test", "Aa test")]) == 1
+            rows = [r for r in read_decisions(conn) if "test" in r["tag_into"]]
+            assert [(r["decision"], r["tag_from"], r["tag_into"]) for r in rows] == [
+                ("no", "Aa test", "Zz test"), ("merge", "Zz test", "Aa test")]
+        finally:
+            trans.rollback()
 
 
 def test_merged_aliases_add_the_merged_names_and_the_old_name_once():

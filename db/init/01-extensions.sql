@@ -20,8 +20,9 @@
 --   06-tag-pipeline.sql        the tag pipeline: extractions, candidates, links
 --   07 to 14                   bills, stances, arguments, stored views, subject answers
 --   15-schemas.sql             the layout: moves each table into pipeline, app, or live; the views of the site;
---                              the site user; a comment on each table. It runs last.
+--                              the site user; a comment on each table.
 --   16-site-user.sh            the password of the site user, from TORKO_WEB_PASSWORD
+--   17-tag-merges.sql          the marks of tag pairs and the review decisions on merges, created in pipeline
 
 -- vector: the pgvector type for embeddings.
 -- pg_trgm: trigram matching for names.

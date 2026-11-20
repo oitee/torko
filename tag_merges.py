@@ -2,18 +2,21 @@
 
 A merge row says that tag_from means the same thing as tag_into. Rows can join into chains or loops,
 for example A -> B -> C. All tags that the rows join form one group, and the whole group goes into one kept tag.
-A group with exactly one tag that is never a tag_from keeps that tag. Any other group needs a row in the
-group targets file, which names its kept tag. A target row can also give the kept tag a new name.
+A group with exactly one tag that is never a tag_from keeps that tag. Any other group needs a target row,
+which names its kept tag. A target row can also give the kept tag a new name.
+
+The rows come from the table pipeline.tag_merge_decisions, which holds each decision of a manual review. The table
+only takes new rows. For each pair, the newest row of `merge` or `no` wins. For each kept tag, the newest `target`
+row wins.
 """
 from __future__ import annotations
 
-import csv
 from dataclasses import dataclass, field
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-MERGES_FILE = ROOT / "tags" / "near_duplicates" / "data" / "merges_v1.tsv"
-TARGETS_FILE = ROOT / "tags" / "near_duplicates" / "data" / "group_targets_v1.tsv"
+from sqlalchemy import text
+
+DECISIONS = ("merge", "no", "target")
+DECISION_FIELDS = ("decision", "tag_from", "tag_into", "new_name", "new_type")
 
 
 @dataclass
@@ -27,11 +30,6 @@ class Group:
     @property
     def final_name(self) -> str:
         return self.new_name or self.target
-
-
-def read_tsv(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
 
 
 def resolve(merges: list[dict], targets: list[dict]) -> list[Group]:
@@ -83,8 +81,82 @@ def resolve(merges: list[dict], targets: list[dict]) -> list[Group]:
     return sorted(out, key=lambda g: g.final_name.casefold())
 
 
-def load_groups(merges_file: Path = MERGES_FILE, targets_file: Path = TARGETS_FILE) -> list[Group]:
-    return resolve(read_tsv(merges_file), read_tsv(targets_file))
+def decision_key(row: dict) -> tuple:
+    """The thing that a decision row decides: an unordered pair for `merge` and `no`, the kept tag for `target`."""
+    if row["decision"] == "target":
+        return ("target", row["tag_into"])
+    return ("pair", *sorted((row["tag_from"], row["tag_into"])))
+
+
+def check_decision(row: dict, tags: set[str] | None = None) -> list[str]:
+    """The problems of one decision row. tags: the tag names that exist, or None for no check of the names.
+    The same rules as the CHECK statements of the table, with a clear message."""
+    problems = []
+    d, a, b = row.get("decision"), row.get("tag_from"), row.get("tag_into")
+    if d not in DECISIONS:
+        return [f"unknown decision {d!r}"]
+    if not b:
+        problems.append("tag_into is empty")
+    if (d == "target") != (not a):
+        problems.append("a target row has no tag_from, and each other row has one")
+    if a and a == b:
+        problems.append("tag_from and tag_into are the same tag")
+    if d == "no" and (row.get("new_name") or row.get("new_type")):
+        problems.append("a `no` row has no new name and no new type")
+    if d == "target" and row.get("new_type"):
+        problems.append("a target row has no new type")
+    for t in (a, b):
+        if tags is not None and t and t not in tags:
+            problems.append(f"tag {t!r} is not in the table tags")
+    return problems
+
+
+def current_decisions(rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """rows: all decision rows, oldest first. Returns (merge rows, target rows) of the newest decision of each pair
+    and each kept tag, in the form that resolve() reads. A pair whose newest decision is `no` gives no merge row."""
+    newest: dict[tuple, dict] = {}
+    for r in rows:
+        newest[decision_key(r)] = r
+    merges = [{"tag_from": r["tag_from"], "tag_into": r["tag_into"], "new_name": r.get("new_name") or "",
+               "new_type": r.get("new_type") or "", "note": r.get("reason") or ""}
+              for r in newest.values() if r["decision"] == "merge"]
+    targets = [{"target": r["tag_into"], "new_name": r.get("new_name") or "", "note": r.get("reason") or ""}
+               for r in newest.values() if r["decision"] == "target"]
+    return merges, targets
+
+
+def read_decisions(conn) -> list[dict]:
+    return [dict(r._mapping) for r in conn.execute(text(
+        f"SELECT {', '.join(DECISION_FIELDS)}, reason FROM pipeline.tag_merge_decisions ORDER BY id"))]
+
+
+def add_decisions(conn, rows: list[dict], imported_from: str | None = None) -> int:
+    """Store each row whose decision differs from the newest stored decision of its pair or kept tag.
+    Returns the count of new rows."""
+    newest = {decision_key(r): r for r in read_decisions(conn)}
+    new = []
+    for r in rows:
+        if r["decision"] == "no":
+            a, b = sorted((r["tag_from"], r["tag_into"]))
+            r = {**r, "tag_from": a, "tag_into": b}
+        old = newest.get(decision_key(r))
+        if old is not None and all((old.get(f) or None) == (r.get(f) or None) for f in (*DECISION_FIELDS, "reason")):
+            continue
+        new.append(r)
+        newest[decision_key(r)] = r
+    if new:
+        conn.execute(text("""
+            INSERT INTO pipeline.tag_merge_decisions (decision, tag_from, tag_into, new_name, new_type, reason,
+                                                      imported_from)
+            VALUES (:decision, :tag_from, :tag_into, :new_name, :new_type, :reason, :imported_from)"""),
+            [{f: (r.get(f) or None) for f in (*DECISION_FIELDS, "reason")} | {"imported_from": imported_from}
+             for r in new])
+    return len(new)
+
+
+def load_groups(conn) -> list[Group]:
+    """The groups of the decisions in use."""
+    return resolve(*current_decisions(read_decisions(conn)))
 
 
 def merged_aliases(target_aliases: list[str], target_name: str, final_name: str,

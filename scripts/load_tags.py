@@ -4,7 +4,7 @@ Sources: seed_v1 (tags/seed_tags_v1/results/seed_tags_v1.tsv), places_v1 (tags/p
 subjects_v1 (tags/new_tags/results/new_tags_v1.tsv, new tags from large subjects with no tag).
 A tag that exists keeps its id and its source. The script deletes a tag only when its own source is loaded
 and the file no longer holds the tag. It stops before any write on a duplicate name or on a tag that
-entity_names still uses. The accepted merges of near-duplicate tags (tag_merges.py) change the rows of each
+entity_names still uses. The accepted merges of near-duplicate tags (tag_merges.py, from pipeline.tag_merge_decisions) change the rows of each
 kept tag before the plan: its new name, its type, and the aliases from the merged tags. So a reload keeps
 the merges. scripts/apply_tag_merges.py marks the merged tags.
 
@@ -163,11 +163,11 @@ def main() -> None:
     ap.add_argument("--source", choices=[s[0] for s in SOURCES], help="load only this source")
     args = ap.parse_args()
 
-    files = apply_groups({name: parse_rows(path) for name, path, _ in SOURCES}, load_groups())
-    loaded = {args.source} if args.source else set(files)
     status = {name: st for name, _, st in SOURCES}
     engine = get_engine()
     with engine.begin() as conn:
+        files = apply_groups({name: parse_rows(path) for name, path, _ in SOURCES}, load_groups(conn))
+        loaded = {args.source} if args.source else set(files)
         plan = plan_load(files, read_existing(conn), loaded)
         gone = [n for res in plan["sources"].values() for n in res["delete"]]
         used = conn.execute(text(
