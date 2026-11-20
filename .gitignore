@@ -31,6 +31,7 @@ tags/linking/results/*
 
 # near-duplicate tags: scripts/split_vote_pairs.py rebuilds the run outputs. The accepted merges live in data/.
 tags/near_duplicates/results/*
+tags/near_duplicates/runs/
 # working file of the manual review
 tags/near_duplicates/REVIEW_GUIDE.md
 

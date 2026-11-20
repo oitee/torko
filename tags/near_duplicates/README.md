@@ -6,30 +6,50 @@ This folder holds the work on tags that mean the same thing. Torko reads the deb
 
 Stage 5 of the tag pipeline (`tags/linking/`) links each entity name from a speech to one tag. A decision model gives a probability to each of about 20 candidate tags. The name links only when one tag gets 0.7 or more. When two tags mean the same thing, the model divides its vote between them. For example, a name gets 0.5 for `Rail Budget` and 0.4 for `Railway Budget`, and gets no tag.
 
+## Where the data is
+
+| What | Where | Who writes it |
+|---|---|---|
+| The mark of a model on each pair of tags | The table `pipeline.tag_pair_answers` | `scripts/split_vote_pairs.py ask` |
+| The decision of a person on each `merge` mark, and the kept tag of a group | The table `pipeline.tag_merge_decisions` | `scripts/split_vote_pairs.py review-import` |
+| The rules of the model | `prompts/merge_v1.md` (in git) | A person |
+| The raw answers of a run, and the review files | `runs/` (git ignores it) | The script |
+
+No step writes a file into git. Both tables only take new rows. A later decision about the same pair replaces the earlier one, and the earlier row stays in the record.
+
+The marks: `merge` (one thing), `broad_narrow` (one tag is a part or a kind of the other), `related` (connected subjects that need two pages), and `different`.
+
+The rule of the review: a merge must not make a tag more general than what the speeches say. A specific subject, for example "farmers' arrears", becomes a subject under a tag (`tags/subject_groups/`) or a new tag. It does not go into a broad tag.
+
 ## How to run
 
 ```bash
 source .venv/bin/activate
 set -a && source .env && set +a
-python3 scripts/split_vote_pairs.py
+python3 scripts/split_vote_pairs.py ask --dry-run                 # count the pairs with no mark, call no model
+python3 scripts/split_vote_pairs.py ask --sample 50               # ask the LLM about 50 of them, store the marks
+python3 scripts/split_vote_pairs.py review-export                 # write tags/near_duplicates/runs/review/open_<date>.tsv
+python3 scripts/split_vote_pairs.py review-import tags/near_duplicates/runs/review/open_<date>.tsv --dry-run
+python3 scripts/split_vote_pairs.py review-import tags/near_duplicates/runs/review/open_<date>.tsv
+python3 scripts/apply_tag_merges.py --dry-run
 ```
 
-The script reads the stored stage 5 answers of every entity name without a tag. It calls no model and writes nothing to the database. For each name, it takes the two tags with the highest probability. It records the pair when the two probabilities together reach 0.7 and the second reaches 0.2 (`--min-sum`, `--min-second`). It writes `results/split_pairs_v1.tsv`, one row per pair, with counts, both descriptions, the distance of the two tag vectors, and example names.
+`ask` finds the pairs of today. For each entity name without a tag, it reads the stored stage 5 answer and takes the two tags with the highest probability. It keeps the pair when the two probabilities together reach 0.7 and the second reaches 0.2 (`--min-sum`, `--min-second`). A pair with a merged tag is left out. Then it asks the LLM about each pair with no stored mark, 20 pairs in one call, and stores the checked marks. A run of more than 500 pairs stops, unless `--max-pairs` allows more.
 
-## The merge decisions
+`review-export` writes each `merge` mark that has no decision. For each line, fill the column `decision` with `merge` or `no`. For a merge, `tag_into` is the kept tag. It must be one of the two tags of the line. `new_name`, `new_type`, and `reason` can stay empty. A line with an empty `decision` is skipped, so it stays open.
 
-`data/merges_v1.tsv` holds the merges that a manual review accepted: `tag_from` merges into `tag_into`. `new_name` and `new_type` are set when the merged tag gets a new name or type. `note` is the reason from the review.
+`review-import` checks each line and stores the decisions in one transaction. It stops, and writes nothing, when a merge joins a group with no clear kept tag. Then add a line with the decision `target`, empty `tag_a` and `tag_b`, and the kept tag in `tag_into`.
 
-The rule from the review: a merge must not make a tag more general than what the speeches say. A specific subject, for example "farmers' arrears", becomes a subject under a tag (`tags/subject_groups/`) or a new tag. It does not go into a broad tag.
+`recheck` asks the LLM again about a sample of stored marks and prints the agreement. It writes no table. `--inputs FILE` reads the pairs from an old input file, because a merged tag has no pair today.
 
 ## Groups and kept tags
 
 Merge rows can form chains and loops. For example, `Encroachment` merges into `Land Encroachment`, `Land Encroachment` merges into `Unauthorized Encroachments`, and `Unauthorized Encroachments` merges into `Encroachment`. All tags that the rows join form one group, and the whole group goes into one kept tag. `tag_merges.py` finds the groups:
 
 - A group with exactly one tag that is never a `tag_from` keeps that tag.
-- Any other group needs a row in `data/group_targets_v1.tsv`. The row names the kept tag (`target`), an optional `new_name`, and the reason. A row can also choose a kept tag that is not the end of a chain.
+- Any other group needs a `target` decision. It names the kept tag, an optional new name, and the reason. A target can also choose a kept tag that is not the end of a chain.
 
-The 185 rows make 173 groups with 183 merged tags. Two tags (`SC&ST`, `CG Grants`) appear in two rows each.
+The first review (18 and 19 October 2026) accepted 185 merges and rejected 27. The 185 merges make 173 groups with 183 merged tags. Two tags (`SC&ST`, `CG Grants`) appear in two rows each.
 
 ## How to apply the merges
 
