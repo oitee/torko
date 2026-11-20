@@ -90,3 +90,10 @@ def test_only_a_merge_mark_with_no_decision_is_open():
     decisions = [{"decision": "no", "tag_from": "A", "tag_into": "B"}, {"decision": "target", "tag_from": None,
                                                                         "tag_into": "D"}]
     assert open_merges(have, decisions) == [("C", "D")]
+
+
+def test_a_pair_that_the_prompt_names_as_an_example_is_never_in_a_check(tmp_path):
+    from scripts.split_vote_pairs import prompt_pairs
+    p = tmp_path / "prompt.md"
+    p.write_text("Examples: `Tea` and `Tea Industry`.\nAlso `Madras`.\n`Chennai` alone.\n", encoding="utf-8")
+    assert prompt_pairs(p) == {frozenset(("Tea", "Tea Industry"))}

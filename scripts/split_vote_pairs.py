@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import csv
 import random
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import date
@@ -190,16 +191,16 @@ def answered(conn) -> dict[tuple[str, str], dict]:
     return {(r.tag_a, r.tag_b): dict(r._mapping) for r in rows}
 
 
-def ask(pairs: list[dict], run: Path, model: str, workers: int) -> tuple[dict, dict, int]:
+def ask(pairs: list[dict], run: Path, model: str, workers: int, prompt: Path = PROMPT) -> tuple[dict, dict, int]:
     """Ask each pair with no line in the answer file of the run. Returns (answers by pair ID, tokens, failed count)."""
     out = run / "answers.jsonl"
     done = read_done(out)
     todo = [p for p in pairs if pair_id(p) not in done]
     failed, tokens = llm_batches(
-        batches(todo, BATCH_PAIRS), out, model, PROMPT.read_text(encoding="utf-8"), ANSWER_SCHEMA, "answers",
+        batches(todo, BATCH_PAIRS), out, model, prompt.read_text(encoding="utf-8"), ANSWER_SCHEMA, "answers",
         lambda batch: "\n".join(pair_block(p) for p in batch),
         lambda answers, batch: check_answers(answers, [pair_id(p) for p in batch]),
-        {"model": model, "prompt": PROMPT.stem}, workers)
+        {"model": model, "prompt": prompt.stem}, workers)
     for batch, problems in failed[:5]:
         print(f"  NO ANSWER for {len(batch)} pairs: {'; '.join(problems[:2])}", flush=True)
     return read_done(out), tokens, sum(len(b) for b, _ in failed)
@@ -225,7 +226,7 @@ def cmd_ask(args) -> None:
     if len(todo) > args.max_pairs:
         raise SystemExit(f"stopped: {len(todo)} pairs is more than --max-pairs {args.max_pairs}")
     run = RUNS / (args.run or f"ask_{date.today()}")
-    got, tokens, failed = ask(todo, run, args.model, args.workers)
+    got, tokens, failed = ask(todo, run, args.model, args.workers, args.prompt)
     print_tokens(args.model, tokens)
     rows = [answer_row(p, got[pair_id(p)]) for p in todo if pair_id(p) in got]
     from llm import model_id
@@ -238,7 +239,7 @@ def cmd_ask(args) -> None:
                 INSERT INTO pipeline.tag_pair_answers (tag_a, tag_b, mark, keep, confidence, note, model_id,
                                                        prompt_version)
                 VALUES (:tag_a, :tag_b, :mark, :keep, :confidence, :note, :m, :v)"""),
-                [dict(r, m=mid, v=PROMPT.stem) for r in rows])
+                [dict(r, m=mid, v=args.prompt.stem) for r in rows])
     print(f"stored {len(rows)} marks: {dict(Counter(r['mark'] for r in rows))}. No answer: {failed}.", flush=True)
 
 
@@ -283,6 +284,20 @@ def read_inputs(conn, path: Path) -> list[dict]:
     return out
 
 
+def prompt_pairs(prompt: Path) -> set[frozenset]:
+    """The pairs that a prompt names as an example: two names in backticks in one line. A check must not ask them."""
+    out = set()
+    for line in prompt.read_text(encoding="utf-8").splitlines():
+        names = re.findall(r"`([^`]+)`", line)
+        out |= {frozenset((a, b)) for a in names for b in names if a != b}
+    return out
+
+
+def run_pairs(name: str) -> set[str]:
+    """The pair IDs that the run folder of an earlier check asked."""
+    return set(read_done(RUNS / name / "answers.jsonl"))
+
+
 def cmd_recheck(args) -> None:
     """A sample of stored marks, the same share of each mark, plus every pair that the review rejected."""
     engine = get_engine()
@@ -294,7 +309,10 @@ def cmd_recheck(args) -> None:
         have = answered(conn)
         rows = read_decisions(conn)
     decided = {frozenset((r["tag_from"], r["tag_into"])): r["decision"] for r in rows if r["decision"] != "target"}
-    old = {k: v for k, v in have.items() if v["prompt_version"] == args.of and k in pairs}
+    skip = prompt_pairs(args.prompt)
+    excluded = set().union(*(run_pairs(n) for n in args.exclude)) if args.exclude else set()
+    old = {k: v for k, v in have.items() if v["prompt_version"] == args.of and k in pairs
+           and frozenset(k) not in skip and pair_id(pairs[k]) not in excluded}
     rng = random.Random(args.seed)
     by_mark = defaultdict(list)
     for k, v in sorted(old.items()):
@@ -306,11 +324,15 @@ def cmd_recheck(args) -> None:
         keys += rng.sample(ok, min(args.accepted, len(ok)))
     if args.with_rejected:
         keys += [k for k in sorted(old) if decided.get(frozenset(k)) == "no" and k not in keys]
+    if args.same_as:
+        ids = run_pairs(args.same_as)
+        keys = [k for k in sorted(old) if pair_id(pairs[k]) in ids]
     sample = [pairs[k] for k in keys]
     print(f"stored marks of {args.of} with an input row: {len(old)}. Sample: {len(sample)}", flush=True)
     if args.dry_run:
         return
-    got, tokens, failed = ask(sample, RUNS / (args.run or f"recheck_{date.today()}"), args.model, args.workers)
+    got, tokens, failed = ask(sample, RUNS / (args.run or f"recheck_{date.today()}"), args.model, args.workers,
+                              args.prompt)
     print_tokens(args.model, tokens)
     agreement(sample, old, got, decided)
     for p in sample:
@@ -409,10 +431,14 @@ def main() -> None:
             p.add_argument("--model", default=DEFAULT_LLM)
             p.add_argument("--workers", type=int, default=4)
             p.add_argument("--run", help="the name of the run folder")
+            p.add_argument("--prompt", type=Path, default=PROMPT, help="the prompt file")
     sub.choices["ask"].add_argument("--max-pairs", type=int, default=MAX_PAIRS)
     sub.choices["recheck"].add_argument("--of", default="job_folder", help="the prompt version of the stored marks")
     sub.choices["recheck"].add_argument("--inputs", type=Path,
                                         help="read the pairs from this file, not from the finder of today")
+    sub.choices["recheck"].add_argument("--same-as", help="ask exactly the pairs that this run folder asked")
+    sub.choices["recheck"].add_argument("--exclude", nargs="*", default=[],
+                                        help="leave out the pairs that these run folders asked")
     sub.choices["recheck"].add_argument("--accepted", type=int, default=0,
                                         help="also ask this many pairs whose merge the review accepted")
     sub.choices["recheck"].add_argument("--with-rejected", action="store_true",
