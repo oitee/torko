@@ -2,7 +2,7 @@
 
 The stored answers of the subject steps are keyed by a set of entity name IDs:
 - the table subject_pair_answers: a pair of units (a unit is a group of names, see subject_join.py).
-- the table subject_labels and data/new_tag_reviews_v1.tsv: a subject (one or more joined units).
+- the tables subject_labels, new_tag_answers, and new_tag_decisions: a subject (one or more joined units).
 - the table subject_parents: a subject key.
 When new speeches add one name to a group, the set of names changes, and the stored answers stop matching.
 This script finds the new units that only gained close names, and copies their answers to the new keys.
@@ -37,7 +37,6 @@ import argparse
 import csv
 import pickle
 import random
-import shutil
 import sys
 from collections import Counter
 from datetime import date
@@ -47,7 +46,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.subject_join import RESULTS, read_labels, stored_rows, unit_key
 
-REVIEWS = RESULTS.parent / "data" / "new_tag_reviews_v1.tsv"
 MAX_DIST = 0.10
 MAX_GROWTH = 0.5
 SAME, KEPT, FAR, GREW, CHANGED = "same", "kept", "far", "grew", "changed"
@@ -183,16 +181,21 @@ def centres(units: list, mat, ids: list):
 
 # ---------- files and database ----------
 
-def read_tsv(path: Path) -> tuple[list, list]:
-    with path.open() as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        return list(reader.fieldnames), list(reader)
-
-
-def append_tsv(path: Path, cols: list, rows: list, backup_tag: str) -> None:
-    shutil.copy2(path, path.with_name(f"{path.stem}.before_{backup_tag}{path.suffix}"))
-    with path.open("a", newline="") as f:
-        csv.DictWriter(f, fieldnames=cols, delimiter="\t").writerows(rows)
+def add_review_copies(conn, rows_by_table: dict[str, list[dict]]) -> int:
+    """Insert the copied rows of new_tag_answers and new_tag_decisions. A copied answer gets the prompt version
+    `carry`. Each row keeps the old key in carried_from. Returns the count of rows."""
+    from sqlalchemy import text
+    n = 0
+    for t, rows in rows_by_table.items():
+        for r in rows:
+            r = {k: v for k, v in r.items() if k not in ("id", "created_at")}
+            if t == "new_tag_answers":
+                r.update(prompt_version="carry", imported_from=None)
+            cols = list(r)
+            conn.execute(text(f"INSERT INTO pipeline.{t} ({', '.join(cols)}) VALUES "
+                              f"({', '.join(':' + c for c in cols)})"), r)
+            n += 1
+    return n
 
 
 def sort(args) -> None:
@@ -246,22 +249,31 @@ def sort(args) -> None:
             print("  add: " + "; ".join(f"{info[m][0]} ({d:.3f})" for m, d in r["added"])[:160])
     new_p = copy_answer_rows(stored_rows(), umap)
     lrows = [{"subject_key": k, "label": label, "source": source} for k, (label, source) in read_labels().items()]
-    rcols, rrows = read_tsv(REVIEWS)
     new_l = [dict(r, carried_from=old) for r, old in zip(*copied_labels(lrows, smap))]
-    new_r = copy_keyed_rows(rrows, smap)
+    with get_engine().connect() as conn:
+        review_rows = {t: [dict(r._mapping) for r in conn.execute(text(
+            f"SELECT DISTINCT ON (subject_key) * FROM pipeline.{t} ORDER BY subject_key, id DESC"))]
+            for t in ("new_tag_answers", "new_tag_decisions")}
+    new_r = {t: [dict(r, carried_from=r["carried_from_key"]) for r in copy_keyed_rows(
+                 [dict(x, carried_from_key=x["subject_key"]) for x in rows], smap, "subject_key")]
+             for t, rows in review_rows.items()}
+    for rows in new_r.values():
+        for r in rows:
+            r.pop("carried_from_key")
     moved = {k: v for k, v in smap.items() if k != v}
     kinds = Counter(f"{r['question']} {r['decision']}" for r in new_p)
     print(f"\ncopies: pair answers {len(new_p)} ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items())) or 'none'}), "
-          f"labels {len(new_l)}, tag reviews {len(new_r)}, parent rows up to {len(moved)}")
+          f"labels {len(new_l)}, tag answers {len(new_r['new_tag_answers'])}, tag decisions "
+          f"{len(new_r['new_tag_decisions'])}, parent rows up to {len(moved)}")
     if not args.apply:
         print("report only. Add --apply to copy the answers.")
         return
     from scripts.subject_answers import add_rows
     from scripts.subject_answers import add_labels
-    append_tsv(REVIEWS, rcols, new_r, tag)
     with get_engine().begin() as conn:
         n_pairs = add_rows(conn, new_p, "carry")
         n_labels = add_labels(conn, new_l, "carry")
+        n_reviews = add_review_copies(conn, new_r)
         n = 0
         for a, b in moved.items():
             n += conn.execute(text("""INSERT INTO subject_parents (subject_key, parent_tag_id, parent_p, options, raw,
@@ -269,8 +281,8 @@ def sort(args) -> None:
                 SELECT :new, parent_tag_id, parent_p, options, raw, warnings, decided_by, tag_set_version, decided_at
                 FROM subject_parents WHERE subject_key = :old ON CONFLICT (subject_key) DO NOTHING"""),
                 {"new": b, "old": a}).rowcount
-    print(f"applied. pair answers copied {n_pairs}, labels copied {n_labels}, parent rows copied {n}. The backup of "
-          f"the review file ends in .before_{tag}.tsv")
+    print(f"applied. pair answers copied {n_pairs}, labels copied {n_labels}, tag answers and decisions copied "
+          f"{n_reviews}, parent rows copied {n}.")
 
 
 def main() -> None:

@@ -1,7 +1,8 @@
 """Load the tag lists into the table `tags`. This script calls no model.
 
 Sources: seed_v1 (tags/seed_tags_v1/results/seed_tags_v1.tsv), places_v1 (tags/places/results/place_tags.tsv), and
-subjects_v1 (tags/new_tags/results/new_tags_v1.tsv, new tags from large subjects with no tag).
+subjects_v1 (new tags from large subjects with no tag, built from the review decisions in the database by
+scripts/build_new_tags.py tag_list).
 A tag that exists keeps its id and its source. The script deletes a tag only when its own source is loaded
 and the file no longer holds the tag. It stops before any write on a duplicate name or on a tag that
 entity_names still uses. The accepted merges of near-duplicate tags (tag_merges.py, from pipeline.tag_merge_decisions) change the rows of each
@@ -32,15 +33,14 @@ from tag_merges import Group, load_groups, merged_aliases
 ROOT = Path(__file__).resolve().parent.parent
 SEED_FILE = ROOT / "tags" / "seed_tags_v1" / "results" / "seed_tags_v1.tsv"
 PLACES_FILE = ROOT / "tags" / "places" / "results" / "place_tags.tsv"
-NEW_TAGS_FILE = ROOT / "tags" / "new_tags" / "results" / "new_tags_v1.tsv"
 SOURCE = "seed_v1"
 
-# (source name, file, status of the new tags).
+# (source name, file, status of the new tags). The file None means: the list comes from the database.
 # Each list had a manual review, so all lists load as 'reviewed'.
 SOURCES = [
     ("seed_v1", SEED_FILE, "reviewed"),
     ("places_v1", PLACES_FILE, "reviewed"),
-    ("subjects_v1", NEW_TAGS_FILE, "reviewed"),
+    ("subjects_v1", None, "reviewed"),
 ]
 FIELDS = ("type", "subtype", "domain", "description", "aliases", "debate_count")
 
@@ -65,6 +65,20 @@ def parse_rows(path: Path) -> list[dict]:
     if any(n != n.strip() or not n for n in names):
         raise SystemExit("a tag name is empty or has outer spaces. Run scripts/build_seed_tags.py first.")
     return out
+
+
+def subject_tags(conn) -> list[dict]:
+    """The new tags of the source subjects_v1. A problem of the list stops the load before any write."""
+    from scripts.build_new_tags import tag_list
+    rows, problems = tag_list(conn)
+    if not rows:
+        raise SystemExit("stopped before any write: the table pipeline.new_tag_decisions holds no new tag. A load "
+                         "now would delete each tag of the source subjects_v1.")
+    if problems:
+        for p in problems[:20]:
+            print(f"  problem in the new tags: {p}", flush=True)
+        raise SystemExit("stopped before any write: run scripts/build_new_tags.py check")
+    return rows
 
 
 def apply_groups(files: dict[str, list[dict]], groups: list[Group]) -> dict[str, list[dict]]:
@@ -166,7 +180,8 @@ def main() -> None:
     status = {name: st for name, _, st in SOURCES}
     engine = get_engine()
     with engine.begin() as conn:
-        files = apply_groups({name: parse_rows(path) for name, path, _ in SOURCES}, load_groups(conn))
+        files = apply_groups({name: parse_rows(path) if path else subject_tags(conn) for name, path, _ in SOURCES},
+                             load_groups(conn))
         loaded = {args.source} if args.source else set(files)
         plan = plan_load(files, read_existing(conn), loaded)
         gone = [n for res in plan["sources"].values() for n in res["delete"]]

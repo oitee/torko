@@ -23,6 +23,7 @@
 --                              the site user; a comment on each table.
 --   16-site-user.sh            the password of the site user, from TORKO_WEB_PASSWORD
 --   17-tag-merges.sql          the marks of tag pairs and the review decisions on merges, created in pipeline
+--   18-new-tags.sql            the answers, review decisions, and descriptions of the new tags, created in pipeline
 
 -- vector: the pgvector type for embeddings.
 -- pg_trgm: trigram matching for names.

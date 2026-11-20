@@ -123,3 +123,32 @@ def test_centre_is_the_normalised_mean_of_the_unit_vectors():
     cen = centres([[10, 20], [30]], mat, [10, 20, 30])
     assert np.allclose(cen[0], [2 ** -0.5, 2 ** -0.5])
     assert np.allclose(cen[1], [1.0, 0.0])
+
+
+def test_the_review_of_a_subject_that_only_gained_close_names_is_copied_to_the_new_key():
+    import pytest
+    from sqlalchemy import text
+    from db import get_engine
+    from scripts.subject_carry import add_review_copies
+    try:
+        conn = get_engine().connect()
+    except Exception as exc:  # no database on this machine
+        pytest.skip(f"no database: {exc!s:.80}")
+    with conn:
+        trans = conn.begin()
+        try:
+            rows = {t: [dict(r._mapping) for r in conn.execute(text(
+                f"SELECT * FROM pipeline.{t} WHERE subject_key = '7839' ORDER BY id DESC LIMIT 1"))]
+                for t in ("new_tag_answers", "new_tag_decisions")}
+            if not all(rows.values()):
+                pytest.skip("no stored review of the subject 7839")
+            smap = {"7839": "7839 999999999"}
+            copies = {t: [dict(x, carried_from="7839") for x in copy_keyed_rows(rs, smap, "subject_key")]
+                      for t, rs in rows.items()}
+            assert add_review_copies(conn, copies) == 2
+            got = conn.execute(text("""SELECT a.prompt_version, a.carried_from, d.name, d.carried_from
+                FROM pipeline.new_tag_answers a JOIN pipeline.new_tag_decisions d USING (subject_key)
+                WHERE subject_key = '7839 999999999'""")).one()
+            assert got == ("carry", "7839", rows["new_tag_decisions"][0]["name"], "7839")
+        finally:
+            trans.rollback()
