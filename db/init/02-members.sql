@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS states (
 --   event               a later row of the term, from party_events.tsv. It
 --                       copies the seat of the first row of the term.
 --   added-person        a Lok Sabha member who is on no sansad.in list, from
---                       data/people_added_seats.tsv.
+--                       pipeline.added_people_seats.
 --   not-a-member        the person speaks in a term with no Lok Sabha seat. The
 --                       party and the seat are NULL, and the speeches count
 --                       under no party.
