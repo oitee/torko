@@ -18,6 +18,9 @@
 -- summary of a bill with one summary, and asks a model to join two or more.
 -- summary_model_id is the model that joined the summaries. It is NULL when the
 -- step copied one summary.
+-- summary_input_sha256 is the hash of the text that the model joined. When a new
+-- debate adds a summary, the hash of the new text differs, and the merge step
+-- joins the summaries again. It is NULL when the step copied one summary.
 -- act_name and act_number stay empty until an outside list of bills fills them.
 -- merged_into points to the bill row that the merge step folded this row into.
 CREATE TABLE IF NOT EXISTS bills (
@@ -29,6 +32,7 @@ CREATE TABLE IF NOT EXISTS bills (
     amendment_ordinal TEXT,
     summary           TEXT,
     summary_model_id  SMALLINT REFERENCES models(id),
+    summary_input_sha256 TEXT,
     act_name          TEXT,
     act_number        TEXT,
     merged_into       INT      REFERENCES bills(id),

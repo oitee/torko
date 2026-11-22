@@ -16,6 +16,8 @@ The summary of each kept bill (bills.summary), with --summaries:
 - one distinct summary: a copy, with no model call (summary_model_id NULL).
 - two or more: an LLM joins them (--join-sample N calls the Gemini API for at most 15 bills).
   The prompt is tags/bills/prompts/merge_summary_v1.md. It uses only the given summaries and adds nothing.
+  --join-all joins each bill with no joined summary, and each bill whose summaries changed since the join:
+  bills.summary_input_sha256 keeps the hash of the joined text. A failed call keeps the old summary.
 
     set -a && source .env && set +a
     python3 scripts/merge_bills.py --candidates            # print the candidate counts, call no model
@@ -23,11 +25,13 @@ The summary of each kept bill (bills.summary), with --summaries:
     python3 scripts/merge_bills.py --apply                 # set bills.merged_into from the file
     python3 scripts/merge_bills.py --summaries             # copy the single summaries, list the rest
     python3 scripts/merge_bills.py --join-sample 12        # join the summaries of 12 bills with the Gemini API
+    python3 scripts/merge_bills.py --join-all --dry-run    # count the bills to join, call no model
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -40,7 +44,7 @@ from sqlalchemy import text
 
 from bill_extract import bill_key
 from db import get_engine
-from llm import api_key, generate, model_id
+from llm import ApiError, api_key, generate, model_id
 
 ROOT = Path(__file__).resolve().parent.parent
 MERGES = ROOT / "data" / "bill_merges.tsv"
@@ -301,10 +305,11 @@ def bill_summaries(conn) -> dict[int, list[str]]:
 def copy_single_summaries(conn) -> dict[str, int]:
     found = bill_summaries(conn)
     single = {i: s[0] for i, s in found.items() if len(s) == 1}
-    conn.execute(text("UPDATE bills SET summary = NULL, summary_model_id = NULL "
+    conn.execute(text("UPDATE bills SET summary = NULL, summary_model_id = NULL, summary_input_sha256 = NULL "
                       "WHERE summary_model_id IS NULL"))
     for i, s in single.items():
-        conn.execute(text("UPDATE bills SET summary = :s, summary_model_id = NULL WHERE id = :i"), {"s": s, "i": i})
+        conn.execute(text("UPDATE bills SET summary = :s, summary_model_id = NULL, summary_input_sha256 = NULL "
+                          "WHERE id = :i"), {"s": s, "i": i})
     joined = conn.execute(text("SELECT count(*) FROM bills WHERE summary_model_id IS NOT NULL")).scalar()
     return {"bills_with_one_summary_copied": len(single),
             "bills_with_two_or_more_summaries": sum(len(s) > 1 for s in found.values()),
@@ -314,6 +319,52 @@ def copy_single_summaries(conn) -> dict[str, int]:
 def join_input(name: str, year: int, summaries: list[str]) -> str:
     lines = "\n".join(f"{i}. {s}" for i, s in enumerate(summaries, 1))
     return f"Bill: {name}, {year}\n\nSummaries from different debates on this bill:\n{lines}\n"
+
+
+def input_hash(body: str) -> str:
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def bills_to_join(found: dict[int, list[str]], bills: list) -> list:
+    """The bills with two or more summaries whose joined summary is missing or was made from another text.
+    bills holds rows of (id, name, year, summary_model_id, summary_input_sha256)."""
+    return [b for b in bills if len(found.get(b.id, [])) > 1 and
+            (b.summary_model_id is None or b.summary_input_sha256 != input_hash(join_input(b.name, b.year, found[b.id])))]
+
+
+def join_one(conn, bill, summaries: list[str], model: str, system: str, key: str) -> str | None:
+    body = join_input(bill.name, bill.year, summaries)
+    answer, _ = generate(model, system, body, key, JOIN_SCHEMA)
+    summary = (answer.get("summary") or "").strip() or None
+    if summary:
+        conn.execute(text("UPDATE bills SET summary = :s, summary_model_id = :m, summary_input_sha256 = :h WHERE id = :i"),
+                     {"s": summary, "m": model_id(conn, model), "h": input_hash(body), "i": bill.id})
+    return summary
+
+
+def join_all(engine, model: str, dry_run: bool) -> dict[str, int]:
+    with engine.connect() as conn:
+        found = bill_summaries(conn)
+        bills = conn.execute(text("SELECT id, name, year, summary_model_id, summary_input_sha256 FROM bills "
+                                  "WHERE merged_into IS NULL ORDER BY id")).all()
+    todo = bills_to_join(found, bills)
+    print(f"Bills with two or more summaries: {sum(len(s) > 1 for s in found.values())}. To join: {len(todo)}, "
+          f"{sum(len(found[b.id]) for b in todo)} summaries. Model {model}.", flush=True)
+    if dry_run or not todo:
+        return {"joined": 0, "failed": 0}
+    system = (PROMPTS / f"{SUMMARY_PROMPT_VERSION}.md").read_text(encoding="utf-8")
+    key = api_key()
+    joined = failed = 0
+    for bill in todo:
+        try:
+            with engine.begin() as conn:
+                ok = join_one(conn, bill, found[bill.id], model, system, key)
+        except (ApiError, json.JSONDecodeError, KeyError, IndexError) as exc:
+            ok = None
+            print(f"  bill {bill.id}: failed, the old summary stays ({exc!r:.200})", flush=True)
+        joined += bool(ok)
+        failed += not ok
+    return {"joined": joined, "failed": failed}
 
 
 JOIN_SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}
@@ -328,10 +379,11 @@ def join_sample(conn, n: int, model: str) -> list[dict]:
     key = api_key()
     out = []
     for bid, name, year in todo:
-        answer, _ = generate(model, system, join_input(name, year, found[bid]), key, JOIN_SCHEMA)
+        body = join_input(name, year, found[bid])
+        answer, _ = generate(model, system, body, key, JOIN_SCHEMA)
         summary = (answer.get("summary") or "").strip() or None
-        conn.execute(text("UPDATE bills SET summary = :s, summary_model_id = :m WHERE id = :i"),
-                     {"s": summary, "m": model_id(conn, model), "i": bid})
+        conn.execute(text("UPDATE bills SET summary = :s, summary_model_id = :m, summary_input_sha256 = :h WHERE id = :i"),
+                     {"s": summary, "m": model_id(conn, model), "h": input_hash(body), "i": bid})
         out.append({"bill": f"{name}, {year}", "inputs": found[bid], "joined": summary})
     return out
 
@@ -344,8 +396,10 @@ def main() -> None:
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--summaries", action="store_true")
     mode.add_argument("--join-sample", type=int)
+    mode.add_argument("--join-all", action="store_true", help="join each bill whose summaries are not joined or changed")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--model", default=DEFAULT_MODEL)
+    ap.add_argument("--dry-run", action="store_true", help="with --join-all: print the count, call no model")
     args = ap.parse_args()
     if args.join_sample is not None and not 1 <= args.join_sample <= MAX_JOIN_SAMPLE:
         ap.error(f"--join-sample must be 1 to {MAX_JOIN_SAMPLE}")
@@ -357,6 +411,10 @@ def main() -> None:
         print(f"{len(bills)} kept bills. {len(pairs)} candidate pairs. Blocked: {why}")
         for id_a, id_b, similarity in sorted(pairs, key=lambda p: p[2])[:40]:
             print(f"  {similarity:.2f}  {bills[id_a]['name']}  |  {bills[id_b]['name']}  ({bills[id_a]['year']})")
+        return
+    if args.join_all:
+        result = join_all(engine, args.model, args.dry_run)
+        print(", ".join(f"{name}: {v}" for name, v in result.items()))
         return
     with engine.begin() as conn:
         if args.judge:

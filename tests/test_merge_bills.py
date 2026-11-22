@@ -75,3 +75,15 @@ def test_no_link_across_a_gap_a_year_or_two_candidates():
     assert next_links([row(1, "x-2019-ls16"), row(2, "x-2020-ls17", year=2020)], []) == {}
     rows = [row(1, "x-2019-ls16"), row(2, "x-2019-ls17"), row(3, "xbill-2019-ls17")]
     assert next_links(rows, [("x-2019-ls16", "xbill-2019-ls17")]) == {}
+
+
+def test_a_bill_is_joined_when_its_join_is_missing_or_its_summaries_changed():
+    from types import SimpleNamespace as Row
+    from scripts.merge_bills import bills_to_join, input_hash
+    found = {1: ["a", "b"], 2: ["a", "b"], 3: ["a", "b", "c"], 4: ["a"]}
+    joined = input_hash(join_input("Bill", 2019, ["a", "b"]))
+    bills = [Row(id=1, name="Bill", year=2019, summary_model_id=5, summary_input_sha256=joined),
+             Row(id=2, name="Bill", year=2019, summary_model_id=None, summary_input_sha256=None),
+             Row(id=3, name="Bill", year=2019, summary_model_id=5, summary_input_sha256=joined),
+             Row(id=4, name="Bill", year=2019, summary_model_id=None, summary_input_sha256=None)]
+    assert [b.id for b in bills_to_join(found, bills)] == [2, 3]

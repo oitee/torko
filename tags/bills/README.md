@@ -187,7 +187,11 @@ python3 scripts/merge_bills.py --judge
 python3 scripts/merge_bills.py --apply
 python3 scripts/merge_bills.py --summaries
 python3 scripts/merge_bills.py --join-sample 12
+python3 scripts/merge_bills.py --join-all --dry-run
+python3 scripts/merge_bills.py --join-all
 ```
+
+`--join-all` joins the summaries of each bill that needs it: a bill with two or more summaries and no joined summary, or a bill whose summaries changed since the join. A new debate of a known bill adds a summary, so its bill is joined again. The column `bills.summary_input_sha256` keeps the hash of the text that the model joined, and a different hash means a change. A failed call keeps the old summary. `--dry-run` prints the count and calls no model.
 
 **The result.** All 490 bills with two or more summaries have a joined summary from `gemini-3.8-flash` with `merge_summary_v1`. 1,279 of the 1,415 distinct kept bills now have a summary: 789 copied, and 490 joined. 136 bills have no summary, because no debate of the bill says what it does. A manual review of 4 random joined summaries found each one faithful to its inputs.
 
