@@ -48,7 +48,7 @@ def _row(**kw):
 
 
 def _check(rows):
-    from scripts.load_label_aliases import check_rows
+    from scripts.label_aliases import check_rows
     check_rows(rows, {17, 18}, {1754: "Satya  Pal Singh", 297: "P P Chaudhary"})
 
 
@@ -64,3 +64,17 @@ def test_the_loader_stops_on_a_chair_label_a_wrong_name_or_a_double_pair():
                  [_row(), _row(person_id=297, member_name="P P Chaudhary")]):
         with pytest.raises(SystemExit):
             _check(rows)
+
+
+def test_a_new_row_is_added_and_a_known_row_is_skipped():
+    from scripts.label_aliases import new_rows
+    have = {(17, "डॉ. सत्यपाल सिंह ( बागपत )"): 1754}
+    other = _row(loksabha=18, speaker_label="SHRI P. P. CHAUDHARY (PALI)", person_id=297)
+    assert new_rows([_row(), other], have) == [other]
+
+
+def test_a_row_never_gives_a_known_label_to_another_person():
+    import pytest
+    from scripts.label_aliases import new_rows
+    with pytest.raises(SystemExit, match="another person"):
+        new_rows([_row(person_id=297)], {(17, "डॉ. सत्यपाल सिंह ( बागपत )"): 1754})

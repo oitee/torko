@@ -215,8 +215,8 @@ CREATE INDEX IF NOT EXISTS mpcode_aliases_person_idx ON mpcode_aliases (person_i
 --
 -- scripts/populate_turns.py uses a row only when the parser found no member and
 -- no chair role for the turn. Such a turn has name_source 'label-alias'. The
--- source of the rows is the tracked file data/label_aliases.tsv, and
--- scripts/load_label_aliases.py loads it.
+-- table is the only store of the rows. scripts/label_aliases.py adds rows from
+-- the answers of the label steps or from an outside list, and never replaces a row.
 CREATE TABLE IF NOT EXISTS label_aliases (
     loksabha      SMALLINT NOT NULL REFERENCES lok_sabhas(number),
     speaker_label TEXT     NOT NULL,   -- the label after normalize_label()

@@ -132,7 +132,7 @@ COMMENT ON TABLE live.query_vectors IS 'kind: site state. The vector of each sea
 COMMENT ON TABLE pipeline.speech_extractions IS 'kind: answer. The LLM summary, language, and raw output of each speech. Step: scripts/extract_entities.py.';
 COMMENT ON TABLE pipeline.speech_items IS 'kind: answer. The candidate items of each speech, with the judge answer and the link. Step: scripts/extract_entities.py, scripts/judge_items.py, scripts/link_entities.py.';
 COMMENT ON TABLE pipeline.entity_names IS 'kind: answer. Each distinct entity name, its vector, and its link to a tag. Step: scripts/link_entities.py.';
-COMMENT ON TABLE pipeline.label_aliases IS 'kind: answer. The person behind each printed speaker label. Step: scripts/load_label_aliases.py.';
+COMMENT ON TABLE pipeline.label_aliases IS 'kind: answer. The person behind each printed speaker label. Only takes new rows. Step: scripts/label_aliases.py.';
 COMMENT ON TABLE pipeline.label_resolutions IS 'kind: answer. The raw answer of each label decision. Step: scripts/resolve_labels.py.';
 COMMENT ON TABLE pipeline.bill_extractions IS 'kind: answer. The raw LLM output of the bill step. Step: scripts/extract_bills.py.';
 COMMENT ON TABLE pipeline.argument_extractions IS 'kind: answer. The raw LLM output of the argument step. Step: scripts/extract_arguments.py.';

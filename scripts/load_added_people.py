@@ -4,7 +4,7 @@
 Reads the decisions of the manual review in the tables pipeline.added_people, pipeline.rajya_sabha_links, and
 pipeline.added_people_seats (db/init/19-added-people.sql). A new person has no sansad_id, so the parser roster and
 the code lookup of scripts/populate_turns.py never see this person. A repeat run changes nothing. The load stops
-before any write when a table is empty. Run it before scripts/load_label_aliases.py.
+before any write when a table is empty. Run it before scripts/label_aliases.py.
 """
 from __future__ import annotations
 

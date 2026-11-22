@@ -240,6 +240,8 @@ Three tables hold rows that the site needs and columns that it does not need. Th
 
 Each table has a comment that starts with its kind: `source` (fetched from an outside source), `answer` (a model answer or a manual decision, which costs money or a review to make again), `built` (a script builds it at no model cost, and the comment names the script), `site state`, or `view`. A test fails when a table has no kind, or when a built table names a script that does not exist. A second test calls each API route as the site user, so a page that reads a `pipeline` table fails the tests.
 
+**Where the data lives.** Git holds the code, the prompts, and the test sets. The database holds all data, also the decisions of each manual review. A list that was made one time outside the code can also go into the database, for example a list of speaker names that a review matched to members. Each row of such a list says how the list was made and checked, in a column `source` or `imported_from`. The same checks apply to such a row as to a model answer. How the list was made is not a part of this project.
+
 `db/init/15-schemas.sql` holds the whole layout. Set `TORKO_WEB_PASSWORD` in `.env` before the first start of the database. To read the comments:
 
 ```bash
