@@ -103,3 +103,10 @@ def test_no_join_keeps_the_groups():
 def test_the_latest_prompts_of_each_kind():
     assert ag.latest_prompt_version("group").startswith("group_v")
     assert ag.latest_prompt_version("merge").startswith("merge_v")
+
+
+def test_a_list_with_no_groups_or_with_new_points_is_changed():
+    lists = {"1-for": {}, "1-against": {}, "2-for": {}}
+    inputs = {"1-for": {"input_sha256": "a"}, "1-against": {"input_sha256": "b"}, "2-for": {"input_sha256": "c"}}
+    stored = {"1-for": "a", "1-against": "old"}
+    assert ag.changed_lists(lists, inputs, stored) == ["1-against", "2-for"]

@@ -5,9 +5,14 @@
     python3 scripts/group_arguments.py --singles                # store the lists with one point, no call
     python3 scripts/group_arguments.py --sample 8 --seed 1      # ask the model for 8 lists, write a review file
     python3 scripts/group_arguments.py --sample 8 --store       # the same, and store the checked answers
+    python3 scripts/group_arguments.py --changed --dry-run      # the lists whose points changed, no call
+    python3 scripts/group_arguments.py --changed                # group each changed list again, and store it
 
 Each list gets the grouping call. A list with argument_group.MERGE_MIN_GROUPS groups or more also gets the
 join call, which joins the groups that give the same reason. Only the final groups are stored.
+
+--changed takes each list with no stored groups, and each list whose input (the ordered points) differs from the
+input of its stored groups. A list with one point gets no call. Its point is its reason. It writes no file.
 
 A sample takes lists of different sizes: one quarter from each size band. The review file goes to
 tags/arguments/results/, which git does not track. A refused answer is asked again, at most --tries times.
@@ -27,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sqlalchemy import text
 
 import argument_group as ag
-from llm import api_key, generate, model_id
+from llm import ApiError, api_key, generate, model_id
 from db import get_engine
 
 DEFAULT_MODEL = "gemini-3.8-flash"
@@ -83,18 +88,58 @@ def stored_version(group_version: str, merge_version: str, had_join_call: bool) 
     return f"{group_version}+{merge_version}" if had_join_call else group_version
 
 
+def run_changed(eng, lists: dict, prompts: dict, version: str, merge_version: str, args) -> None:
+    """Group each changed list again. The old groups of a list stay when its answer is refused."""
+    with eng.connect() as conn:
+        inputs = {k: ag.make_input(v, ag.load_vectors(conn, v["ids"]) if len(v["ids"]) > 2 else {})
+                  for k, v in lists.items()}
+        keys = ag.changed_lists(lists, inputs, ag.stored_hashes(conn))
+    single = [k for k in keys if inputs[k]["n"] == 1]
+    calls = [k for k in keys if inputs[k]["n"] > 1]
+    print(f"{len(lists)} lists. Changed: {len(keys)}: {len(single)} with one point (no call), {len(calls)} to ask, "
+          f"{sum(inputs[k]['n'] for k in calls)} points. Model {args.model}, prompts {version} and {merge_version}.",
+          flush=True)
+    if args.dry_run or not keys:
+        return
+    with eng.begin() as conn:
+        for k in single:
+            v, item = lists[k], inputs[k]
+            ag.store(conn, v["bill_id"], v["side"], item["order"], [{"label": v["points"][item["order"][0]], "points": [1]}],
+                     None, version, item["input_sha256"])
+    key = api_key()
+    stored = failed = 0
+    for k in calls:
+        v, item = lists[k], inputs[k]
+        try:
+            groups, problems, joins = group_list(args.model, prompts, v, item, key, args.tries)
+        except (ApiError, json.JSONDecodeError, KeyError, IndexError) as exc:
+            groups, problems, joins = [], [f"call failed: {exc!r:.200}"], None
+        if problems:
+            failed += 1
+            print(f"{k}: refused, the old groups stay ({problems[:3]})", flush=True)
+            continue
+        with eng.begin() as conn:
+            ag.store(conn, v["bill_id"], v["side"], item["order"], groups, model_id(conn, args.model),
+                     stored_version(version, merge_version, joins is not None), item["input_sha256"])
+        stored += 1
+        print(f"{k}: {item['n']} points -> {len(groups)} groups", flush=True)
+    print(f"Stored {len(single)} lists with one point and {stored} asked lists. Refused: {failed}.", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--counts", action="store_true")
     mode.add_argument("--singles", action="store_true")
     mode.add_argument("--sample", type=int)
+    mode.add_argument("--changed", action="store_true", help="the lists whose points changed")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--prompt", default=None, help="grouping prompt version, for example group_v2")
     ap.add_argument("--merge-prompt", default=None, help="join prompt version, for example merge_v1")
     ap.add_argument("--tries", type=int, default=3)
     ap.add_argument("--store", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="with --changed: print the counts, call no model")
     args = ap.parse_args()
     version = args.prompt or ag.latest_prompt_version("group")
     merge_version = args.merge_prompt or ag.latest_prompt_version("merge")
@@ -116,10 +161,13 @@ def main() -> None:
                     n += 1
         print(f"stored {n} lists with one point")
         return
-    if args.sample > 15:
-        raise SystemExit("A sample has at most 15 lists. Use the batch folder for a full run.")
     prompts = {list_name: (ag.PROMPTS / f"{entry}.md").read_text(encoding="utf-8")
                for list_name, entry in (("group", version), ("merge", merge_version))}
+    if args.changed:
+        run_changed(eng, lists, prompts, version, merge_version, args)
+        return
+    if args.sample > 15:
+        raise SystemExit("A sample has at most 15 lists. Use --changed for a full run.")
     key = api_key()
     keys = pick_sample(lists, args.sample, args.seed)
     review = []

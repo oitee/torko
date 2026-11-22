@@ -233,6 +233,17 @@ def make_input(lst: dict, vectors: dict[int, list[float]]) -> dict:
             "input_sha256": input_hash(body), "n": len(order)}
 
 
+def stored_hashes(conn) -> dict[str, str]:
+    """{list key: the input hash of its stored groups}."""
+    return {list_key(r.bill_id, r.side): r.input_sha256 for r in conn.execute(text(
+        "SELECT DISTINCT bill_id, side, input_sha256 FROM bill_arguments"))}
+
+
+def changed_lists(lists: dict[str, dict], inputs: dict[str, dict], stored: dict[str, str]) -> list[str]:
+    """The keys of the lists with no stored groups, or whose input differs from the input of the stored groups."""
+    return sorted(k for k in lists if stored.get(k) != inputs[k]["input_sha256"])
+
+
 def store(conn, bill_id: int, side: str, order: list[int], groups: list[dict], model_id: int | None,
           prompt_version: str, input_sha256: str) -> int:
     """Replaces the groups of one list. Returns the number of groups."""
