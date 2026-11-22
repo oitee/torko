@@ -39,6 +39,14 @@ PAIRS_SQL = """
     ORDER BY st.speech_id, st.bill_id"""
 
 
+PENDING_SQL = """
+    SELECT st.speech_id, st.bill_id, st.stance, s.word_count
+    FROM speech_stances st JOIN speeches s ON s.id = st.speech_id
+    WHERE st.stance IN ('for', 'against')
+      AND NOT EXISTS (SELECT 1 FROM argument_extractions a WHERE a.speech_id = st.speech_id AND a.bill_id = st.bill_id)
+    ORDER BY st.speech_id, st.bill_id"""
+
+
 def pair_id(speech_id: int, bill_id: int) -> str:
     return f"{speech_id}-{bill_id}"
 

@@ -2,13 +2,16 @@
 
 The input is one pair of a speech and a bill with the stance 'for' or 'against'. The answer lists up to 5 points.
 argument_extract.check_answer checks each point against the speech text.
---sample takes random pairs with at least --min-words words. Each run writes a review file in tags/arguments/results/.
---no-store asks the model and stores nothing.
+--sample takes random pairs with at least --min-words words, and writes a review file in tags/arguments/results/.
+A sample can take a pair with an answer, and a stored answer replaces the old one, so use --no-store on a sample.
+--all takes each pair with no answer yet, stores each answer, and writes no file. A repeat run asks only new pairs.
+--no-store asks the model and stores nothing. --dry-run prints the count and calls no model.
 
 It needs GEMINI_API_KEY. Run from the repo root:
 
     set -a && source .env && set +a
     python3 scripts/extract_arguments.py --sample 20 --min-words 500 --model gemini-flash-lite-latest --no-store
+    python3 scripts/extract_arguments.py --all --dry-run
 """
 from __future__ import annotations
 
@@ -48,22 +51,30 @@ def review(records: list[dict], model: str, version: str) -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--sample", type=int, required=True)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--sample", type=int)
+    mode.add_argument("--all", action="store_true", help="each pair with no answer yet")
     ap.add_argument("--min-words", type=int, default=0)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--model", default="gemini-3.8-flash")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--no-store", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="print the count, call no model")
     args = ap.parse_args()
-    if args.sample > MAX_SAMPLE:
+    if args.sample is not None and args.sample > MAX_SAMPLE:
         ap.error(f"--sample is {MAX_SAMPLE} or less")
     version = ae.latest_prompt_version()
     system = (ae.PROMPTS / f"{version}.md").read_text(encoding="utf-8")
     engine = get_engine()
     with engine.connect() as conn:
-        pairs = [point for point in conn.execute(text(ae.PAIRS_SQL)).all() if point.word_count >= args.min_words]
-        picked = random.Random(args.seed).sample(pairs, args.sample)
+        sql = ae.PENDING_SQL if args.all else ae.PAIRS_SQL
+        pairs = [point for point in conn.execute(text(sql)).all() if point.word_count >= args.min_words]
+        picked = pairs if args.all else random.Random(args.seed).sample(pairs, args.sample)
+        print(f"{'Pairs with no answer' if args.all else 'Sample'}: {len(picked)} pairs, "
+              f"{sum(p.word_count for p in picked):,} speech words. Model {args.model}, prompt {version}.", flush=True)
+        if args.dry_run or not picked:
+            return
         items = [ae.build_input(conn, point.speech_id, point.bill_id, point.stance) for point in picked]
     key = api_key()
 
@@ -87,6 +98,11 @@ def main() -> None:
     print(f"{len(ok)} of {len(records)} answered, {len(pts)} points, "
           f"{sum(not point['quote_found'] for point in pts)} quotes not found, {sum(not record['points'] for record in ok)} with no point.")
     print(f"Tokens: {totals['input']:,} input, {totals['output']:,} output, {totals['thinking']:,} thinking.")
+    failed = [record["item"]["id"] for record in records if "error" in record]
+    if failed:
+        print(f"Failed, no row written: {', '.join(failed[:20])}")
+    if args.all:
+        return
     RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / f"review_{args.model}_{version}_{date.today()}.md"
     path.write_text(review(records, args.model, version), encoding="utf-8")
