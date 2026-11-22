@@ -87,3 +87,10 @@ def test_a_bill_is_joined_when_its_join_is_missing_or_its_summaries_changed():
              Row(id=3, name="Bill", year=2019, summary_model_id=5, summary_input_sha256=joined),
              Row(id=4, name="Bill", year=2019, summary_model_id=None, summary_input_sha256=None)]
     assert [b.id for b in bills_to_join(found, bills)] == [2, 3]
+
+
+def test_apply_stops_when_the_table_has_no_answers():
+    from scripts.merge_bills import check_merges_exist
+    with pytest.raises(SystemExit, match="no rows"):
+        check_merges_exist([])
+    check_merges_exist([{"decision": "apart"}])

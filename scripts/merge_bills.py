@@ -8,8 +8,9 @@ The merge:
    ("Second Amendment" and "Amendment").
 4. The decision model reads both names, their debate titles, and their summaries, and answers: same bill,
    different bill, or unsure. A pair merges only when "same" has a probability of SAME_P or more.
-5. The answers go to data/bill_merges.tsv. --apply reads that file and sets bills.merged_into, so a rebuild
-   applies the merges again with no model call. The kept bill of a group is the bill with the most debates.
+5. The answers go to the table pipeline.bill_merge_answers, which only takes new rows. --apply reads the newest
+   answer of each pair and sets bills.merged_into, so a rebuild applies the merges again with no model call.
+   The kept bill of a group is the bill with the most debates. --apply stops when the table is empty.
 
 The summary of each kept bill (bills.summary), with --summaries:
 - no summary in its debates: NULL.
@@ -21,8 +22,8 @@ The summary of each kept bill (bills.summary), with --summaries:
 
     set -a && source .env && set +a
     python3 scripts/merge_bills.py --candidates            # print the candidate counts, call no model
-    python3 scripts/merge_bills.py --judge                 # decision model, writes data/bill_merges.tsv
-    python3 scripts/merge_bills.py --apply                 # set bills.merged_into from the file
+    python3 scripts/merge_bills.py --judge                 # decision model, adds its answers to the table
+    python3 scripts/merge_bills.py --apply                 # set bills.merged_into from the table
     python3 scripts/merge_bills.py --summaries             # copy the single summaries, list the rest
     python3 scripts/merge_bills.py --join-sample 12        # join the summaries of 12 bills with the Gemini API
     python3 scripts/merge_bills.py --join-all --dry-run    # count the bills to join, call no model
@@ -30,7 +31,6 @@ The summary of each kept bill (bills.summary), with --summaries:
 from __future__ import annotations
 
 import argparse
-import csv
 import hashlib
 import json
 import re
@@ -47,7 +47,6 @@ from db import get_engine
 from llm import ApiError, api_key, generate, model_id
 
 ROOT = Path(__file__).resolve().parent.parent
-MERGES = ROOT / "data" / "bill_merges.tsv"
 PROMPTS = ROOT / "tags" / "bills" / "prompts"
 MIN_SIMILARITY = 0.6
 SAME_P = 0.7
@@ -136,22 +135,30 @@ def pair_state(a: dict, b: dict) -> str:
             + one("Name A", a) + "\n\n" + one("Name B", b))
 
 
-def read_merges(path: Path = MERGES) -> list[dict]:
-    if not path.exists():
-        return []
-    with path.open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+MERGE_COLUMNS = ["key_a", "key_b", "name_a", "name_b", "similarity", "p_same", "p_different", "p_unsure", "decision",
+                 "judged_by"]
 
 
-def write_merges(rows: list[dict], path: Path = MERGES) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fields = ["key_a", "key_b", "name_a", "name_b", "similarity", "p_same", "p_different", "p_unsure", "decision",
-              "judged_by"]
-    with path.open("w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fields, delimiter="\t", lineterminator="\n")
-        w.writeheader()
-        for r in sorted(rows, key=lambda r: (r["key_a"], r["key_b"])):
-            w.writerow({k: r.get(k, "") for k in fields})
+def read_merges(conn) -> list[dict]:
+    """The newest answer of each pair, from pipeline.bill_merge_answers."""
+    return [dict(r._mapping) for r in conn.execute(text(f"""
+        SELECT DISTINCT ON (key_a, key_b) {', '.join(MERGE_COLUMNS)}
+        FROM pipeline.bill_merge_answers ORDER BY key_a, key_b, id DESC"""))]
+
+
+def add_merges(conn, rows: list[dict], imported_from: str | None = None) -> None:
+    """Adds new answers. An older answer of the same pair stays in the table, and the newest one wins."""
+    if rows:
+        conn.execute(text(f"""
+            INSERT INTO pipeline.bill_merge_answers ({', '.join(MERGE_COLUMNS)}, imported_from)
+            VALUES ({', '.join(':' + c for c in MERGE_COLUMNS)}, :imported_from)"""),
+            [{**{c: r[c] for c in MERGE_COLUMNS}, "imported_from": imported_from} for r in rows])
+
+
+def check_merges_exist(rows: list[dict]) -> None:
+    """--apply first clears each merge. With no answers, it would undo every merge, so it stops."""
+    if not rows:
+        raise SystemExit("stopped: pipeline.bill_merge_answers has no rows. Copy them before --apply.")
 
 
 def groups(pairs: list[tuple[str, str]]) -> list[set[str]]:
@@ -186,7 +193,9 @@ def apply_merges(conn) -> dict[str, int]:
     ids = {key: i for key, i, _, _ in info}
     terms = {key: term for key, _, term, _ in info}
     debates = {key: n_debates for key, _, _, n_debates in info}
-    rows = [row for row in read_merges() if row["decision"] == "merge"]
+    answers = read_merges(conn)
+    check_merges_exist(answers)
+    rows = [row for row in answers if row["decision"] == "merge"]
     crossed = [row for row in rows if row["key_a"] in terms and row["key_b"] in terms
                and terms[row["key_a"]] != terms[row["key_b"]]]
     rows = [row for row in rows if row not in crossed]
@@ -243,7 +252,7 @@ def link_terms(conn) -> int:
         SELECT b.id, coalesce(b.merged_into, b.id) AS kept_id, b.bill_key, b.name, b.year, b.loksabha
         FROM bills b WHERE EXISTS (SELECT 1 FROM debate_bills d WHERE d.bill_id = b.id AND d.kept)
     """)).mappings().all()
-    pairs = [(r["key_a"], r["key_b"]) for r in read_merges() if r["decision"] == "merge"]
+    pairs = [(r["key_a"], r["key_b"]) for r in read_merges(conn) if r["decision"] == "merge"]
     links = next_links([dict(r) for r in rows], pairs)
     conn.execute(text("UPDATE bills SET next_id = NULL WHERE next_id IS NOT NULL"))
     for i, j in links.items():
@@ -256,7 +265,7 @@ def judge(conn, workers: int) -> dict[str, int]:
 
     bills = kept_bills(conn)
     pairs, why = candidate_pairs(conn, bills)
-    old = read_merges()
+    old = read_merges(conn)
     done = {(row["key_a"], row["key_b"]) for row in old if row["judged_by"] == f"{MODEL} {QUESTIONS_VERSION}"}
     todo = [(id_a, id_b, similarity) for id_a, id_b, similarity in pairs if (bills[id_a]["bill_key"], bills[id_b]["bill_key"]) not in done]
     key = decision_api_key()
@@ -280,8 +289,7 @@ def judge(conn, workers: int) -> dict[str, int]:
                         "name_b": bills[id_b]["name"], "similarity": f"{similarity:.2f}", "p_same": f"{probs['same']:.2f}",
                         "p_different": f"{probs['different']:.2f}", "p_unsure": f"{probs['unsure']:.2f}",
                         "decision": "merge" if probs["same"] >= SAME_P else "apart", "judged_by": f"{MODEL} {QUESTIONS_VERSION}"})
-    keys = {(row["key_a"], row["key_b"]) for row in new}
-    write_merges([row for row in old if (row["key_a"], row["key_b"]) not in keys] + new)
+    add_merges(conn, new)
     return {"candidates": len(pairs), "asked": len(todo), "failed": failed,
             "merge": sum(row["decision"] == "merge" for row in new), **{f"blocked_by_{reason.replace(' ', '_')}": v for reason, v in why.items()}}
 

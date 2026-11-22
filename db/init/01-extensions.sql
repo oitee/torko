@@ -25,6 +25,7 @@
 --   17-tag-merges.sql          the marks of tag pairs and the review decisions on merges, created in pipeline
 --   18-new-tags.sql            the answers, review decisions, and descriptions of the new tags, created in pipeline
 --   19-added-people.sql        the people on no Lok Sabha member list, and the Rajya Sabha links, created in pipeline
+--   20-bill-merges.sql         the answers of the decision model on pairs of bill names, created in pipeline
 
 -- vector: the pgvector type for embeddings.
 -- pg_trgm: trigram matching for names.

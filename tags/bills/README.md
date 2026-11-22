@@ -174,7 +174,7 @@ The review files were `results/judge_2026-11-13*.md`, which git does not track. 
 1. Candidates: two kept bills of the same year whose names have a `pg_trgm` similarity of 0.6 or more. There were 961 such pairs.
 2. Hard rules in code remove a pair when the amendment numbers differ (50 pairs), when the digits in the names differ (418 pairs, for example "Appropriation (No. 2) Bill" and "Appropriation (No. 3) Bill"), or when the ordinal words differ (84 pairs, for example "Second Amendment" and "Amendment").
 3. The decision model reads both names, their debate titles, and their summaries for the other 409 pairs. A pair merges when "same" has a probability of 0.7 or more. 239 pairs merged.
-4. `data/bill_merges.tsv` holds every answer. `--apply` reads it and sets `bills.merged_into`, so a rebuild needs no model call. 232 bills went into another bill. 1,415 distinct kept bills remain.
+4. The table `pipeline.bill_merge_answers` holds every answer, and it only takes new rows. `--apply` reads the newest answer of each pair and sets `bills.merged_into`, so a rebuild needs no model call. `--apply` stops when the table is empty, because it first clears each merge. 232 bills went into another bill. 1,415 distinct kept bills remain.
 
 A manual review of the edge cases found the merges correct. They join spelling faults ("Inforamtion"), names without "Bill", and small word changes. The model kept apart the Appropriation bills of different States, and each amendment bill from its parent bill. A few pairs that are one bill stayed apart, for example "Motor Vehicles (Amendment) Bill" and "Motor Vehicles (Amendment)" at 0.53. Such a pair only stays as two rows.
 
