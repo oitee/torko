@@ -260,14 +260,20 @@ def link_terms(conn) -> int:
     return len(links)
 
 
+def answered_pairs(rows: list[dict], judged_by: str) -> set[frozenset]:
+    """The pairs with an answer of this model and question version. The order of the two keys does not matter."""
+    return {frozenset((row["key_a"], row["key_b"])) for row in rows if row["judged_by"] == judged_by}
+
+
 def judge(conn, workers: int) -> dict[str, int]:
     from decision_model import MODEL, DecisionError, api_key as decision_api_key, choice_probabilities, choice_q, decide
 
     bills = kept_bills(conn)
     pairs, why = candidate_pairs(conn, bills)
     old = read_merges(conn)
-    done = {(row["key_a"], row["key_b"]) for row in old if row["judged_by"] == f"{MODEL} {QUESTIONS_VERSION}"}
-    todo = [(id_a, id_b, similarity) for id_a, id_b, similarity in pairs if (bills[id_a]["bill_key"], bills[id_b]["bill_key"]) not in done]
+    done = answered_pairs(old, f"{MODEL} {QUESTIONS_VERSION}")
+    todo = [(id_a, id_b, similarity) for id_a, id_b, similarity in pairs
+            if frozenset((bills[id_a]["bill_key"], bills[id_b]["bill_key"])) not in done]
     key = decision_api_key()
     question = {"same": choice_q("Are Name A and Name B one bill?", SAME)}
 

@@ -94,3 +94,12 @@ def test_apply_stops_when_the_table_has_no_answers():
     with pytest.raises(SystemExit, match="no rows"):
         check_merges_exist([])
     check_merges_exist([{"decision": "apart"}])
+
+
+def test_a_pair_with_an_answer_in_the_other_order_is_not_asked_again():
+    from scripts.merge_bills import answered_pairs
+    rows = [{"key_a": "b-2009", "key_b": "a-2009", "judged_by": "dm m1"},
+            {"key_a": "c-2009", "key_b": "d-2009", "judged_by": "dm m0"}]
+    done = answered_pairs(rows, "dm m1")
+    assert frozenset(("a-2009", "b-2009")) in done
+    assert frozenset(("c-2009", "d-2009")) not in done
