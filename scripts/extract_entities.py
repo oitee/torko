@@ -2,7 +2,8 @@
 The script stores the answers in the tables speech_extractions and speech_items.
 
 Scope: --year or --term. Sample mode (default) takes --debates random debates and at most --per-debate speeches
-from each, and writes a review file. --all takes every speech of the scope.
+from each, and writes a review file. --all takes every speech of the scope. --all with no --year and no --term takes
+every speech of every term. A speech with an answer is skipped, so a repeat run asks only the new speeches.
 A speech that has an extraction is skipped. --redo-stale extracts again the speeches that an older prompt
 version made. --force extracts every selected speech again.
 The prompts are in tags/extraction_v1/prompts/. --prompt v<N> picks a version. The default is the highest.
@@ -13,6 +14,7 @@ It needs GEMINI_API_KEY. Run from the repo root:
     python3 scripts/extract_entities.py --year 2019
     python3 scripts/extract_entities.py --term 18 --all --dry-run
     python3 scripts/extract_entities.py --term 18 --all --workers 8
+    python3 scripts/extract_entities.py --all --min-words 50 --max-words 4799 --dry-run
 """
 from __future__ import annotations
 
@@ -155,8 +157,11 @@ def generate(model: str, system: str, body_text: str, key: str, retries: int = 8
 
 
 def scope_filter(year: int | None, term: int | None) -> tuple[str, dict]:
+    """The SQL filter of the debates in scope: one term, one year, or every term when both are None."""
     if term is not None:
         return "d.loksabha = :term", {"term": term}
+    if year is None:
+        return "TRUE", {}
     return "d.debate_date >= make_date(:y, 1, 1) AND d.debate_date < make_date(:y + 1, 1, 1)", {"y": year}
 
 
@@ -301,7 +306,7 @@ def extract_one(s: dict, model: str, system: str, key: str) -> tuple[dict, dict,
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    scope = ap.add_mutually_exclusive_group(required=True)
+    scope = ap.add_mutually_exclusive_group()
     scope.add_argument("--year", type=int)
     scope.add_argument("--term", type=int, help="Lok Sabha term, for example 17")
     ap.add_argument("--all", action="store_true", help="every qualifying speech, not a sample")
@@ -318,6 +323,8 @@ def main() -> None:
                     help="extract again every selected speech, also the speeches done with this prompt version")
     ap.add_argument("--dry-run", action="store_true", help="print the counts and a token estimate, call no model")
     args = ap.parse_args()
+    if args.year is None and args.term is None and not args.all:
+        ap.error("give --year or --term, or --all for every term")
 
     versions = prompt_versions(PROMPTS)
     version = args.prompt or next(reversed(versions))
@@ -325,7 +332,7 @@ def main() -> None:
         ap.error(f"no prompt file for {version}. Known versions: {', '.join(versions)}")
     prompt_file = versions[version]
     system = prompt_file.read_text(encoding="utf-8")
-    label = f"LS{args.term}" if args.term is not None else str(args.year)
+    label = f"LS{args.term}" if args.term is not None else str(args.year) if args.year is not None else "all terms"
     where, params = scope_filter(args.year, args.term)
     engine = get_engine()
     with engine.connect() as conn:

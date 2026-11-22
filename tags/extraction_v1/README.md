@@ -13,12 +13,13 @@ set -a && source .env && set +a
 python3 scripts/extract_entities.py --year 2019
 python3 scripts/extract_entities.py --term 18 --all --dry-run
 python3 scripts/extract_entities.py --term 18 --all --workers 8
+python3 scripts/extract_entities.py --all --min-words 50 --max-words 4799 --dry-run
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--year` or `--term` | none, one is required | The year of the debates, or the Lok Sabha term, for example `17`. |
-| `--all` | off | Every qualifying speech in the year or term. No review file. |
+| `--year` or `--term` | none | The year of the debates, or the Lok Sabha term, for example `17`. One is required, except with `--all`. |
+| `--all` | off | Every qualifying speech in the year or term, or in every term when neither is given. A speech with an answer is skipped. No review file. |
 | `--debates` | 10 | Sample mode: the number of random debates. |
 | `--per-debate` | 3 | Sample mode: the largest number of random speeches from one debate. |
 | `--min-words`, `--max-words` | 99, 5000 | Only speeches in this range of words. |

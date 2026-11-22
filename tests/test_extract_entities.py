@@ -153,3 +153,8 @@ def test_prompt_versions_are_found_by_file_name_and_sorted_by_number(tmp_path):
     versions = prompt_versions(tmp_path)
     assert list(versions) == ["v1", "v2", "v10"]
     assert next(reversed(versions)) == "v10" and versions["v2"].name == "extract_v2.md"
+
+
+def test_scope_filter_with_no_term_and_no_year_takes_every_term():
+    from scripts.extract_entities import scope_filter
+    assert scope_filter(None, None) == ("TRUE", {})
