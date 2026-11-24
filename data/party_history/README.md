@@ -33,6 +33,8 @@ The hand-made facts and the lookup lists are tables in the schema `pipeline` of 
 
 To add or correct a fact, add or change a row in its table with SQL, and give a source. Then run the build and the loader again.
 
+Each row of the five tables of facts about members must say where its fact came from. The database refuses a row with no source. `party_manual` needs a `source_url` (a `https://` link). `party_events` needs a `source`. `party_changes` needs its `wiki_note`. `non_member_parties` needs a `note`. A `manual_states` row with a state needs a `source_url`, and a row with no state needs a `source_url` or a `note`. The three lookup lists (`party_codes`, `state_names`, `party_colours`) map a name to a name, so they need no source.
+
 - `pipeline.party_codes`: `wiki_party`, `code`, `note`. It maps a Wikipedia party name that sansad.in cannot map to a party code. A NULL code means that the party is not known.
 - `pipeline.party_changes`: `term`, `mpsno`, `name`, `seat`, `from_party`, `to_party`, `date`, `date_source`, `kind`, `wiki_note`, `review`. Each change of party inside a term. It came once from the Wikipedia notes. No script reads it. It is the record from which the manual review chose the rows of `party_events`. Use a Wikipedia date only when you confirmed it.
 - `pipeline.party_events`: `term`, `mpsno`, `name`, `effective_from`, `party`, `constituency`, `kind`, `source`, `note`. The loader reads it. A row of kind `election` has no date and gives the party at the election where a source was wrong. Other rows are formal changes inside a term with a date: by-election, split, merger, or expulsion.
