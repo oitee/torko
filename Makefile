@@ -4,7 +4,7 @@
 # A step that fails stops make. In `make daily`, the debates then stay at their stage, and the next run tries them
 # again (src/torko/jobs/status.py). Each paid step stops before its first call when its token estimate is above its
 # limit in config/token_limits.toml. To allow one larger run, for example the first run on a backlog:
-#     make daily TORKO_TOKEN_SCALE=15
+#     make daily TORKO_TOKEN_SCALE=6   (about 2,600 speeches, against a largest day of 272, with a margin)
 
 PY ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 RUN = set -a; . ./.env; set +a; $(PY) -m
