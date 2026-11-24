@@ -1,7 +1,7 @@
 import datetime
 
-from pages.common import KIND_LABELS, KINDS, clean_layout, speech_kind, speech_rows
-from pages.sessions import name_sessions
+from torko.web.pages.common import KIND_LABELS, KINDS, clean_layout, speech_kind, speech_rows
+from torko.web.pages.sessions import name_sessions
 from tests.pages_db import page_conn  # noqa: F401
 
 

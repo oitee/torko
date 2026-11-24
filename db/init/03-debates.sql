@@ -1,7 +1,7 @@
 -- debates: one row for each debate transcript, as sansad.in publishes it.
 --
 -- Three numbers identify a debate: (loksabha, session, dbslno). That triple is
--- the natural key. scripts/import_debates.py fills this table.
+-- the natural key. src/torko/ingest/import_debates.py fills this table.
 --
 -- This table is the source of truth. raw_html is what the import fetched, and
 -- the parser never writes it. Everything that the parser makes (turns,

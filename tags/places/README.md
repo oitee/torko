@@ -6,7 +6,7 @@ The file `results/place_tags.tsv` is the list of place tags. It came from two Wi
 
 The [linking step](../linking/README.md) links an entity name to a tag without the decision model when the name equals the name or alias of exactly one tag. So each name and alias here can make an automatic link. A wrong link is worse than no link.
 
-The script `scripts/load_tags.py` loads this file into the database table `tags`. It calls no model.
+The script `src/torko/enrich/tags/load_tags.py` loads this file into the database table `tags`. It calls no model.
 
 | File | Content |
 |---|---|

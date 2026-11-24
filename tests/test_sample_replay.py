@@ -3,8 +3,8 @@ import sys
 
 import pytest
 
-import debate_fetch
-import sample_unverified
+from torko.ingest import debate_fetch
+from torko.ingest import sample_unverified
 
 # One anchored member (later turns unanchored under the same name), plus a
 # presiding officer who is nobody on the roster.

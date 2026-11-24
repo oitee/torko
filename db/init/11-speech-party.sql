@@ -2,8 +2,8 @@
 -- The rule: the seat record of the member in the term of the debate with the latest start on or before the debate date.
 -- A speech with no member, or with no seat record, has NULL in party, seat, and state.
 --
--- The view does not update itself. scripts/refresh_speech_tags.py fills it again, after each change to speeches,
--- speakers, or parties. scripts/build_tag_related.py runs that script first.
+-- The view does not update itself. src/torko/web/refresh_speech_tags.py fills it again, after each change to speeches,
+-- speakers, or parties. src/torko/web/build_tag_related.py runs that script first.
 -- The unique index lets REFRESH MATERIALIZED VIEW CONCURRENTLY run while the pages read the old rows.
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS speech_party_mv AS

@@ -1,4 +1,4 @@
-from pages.debate import debate_page, is_listed, kind_counts, official_list, tokens, turn_kind
+from torko.web.pages.debate import debate_page, is_listed, kind_counts, official_list, tokens, turn_kind
 from tests.pages_db import page_conn  # noqa: F401
 
 
@@ -55,7 +55,7 @@ def test_debate_unknown(page_conn):
 
 
 def test_role_in_debate():
-    from pages.debate import role_in_debate
+    from torko.web.pages.debate import role_in_debate
     assert role_in_debate(5, 5, None) == "speech"
     assert role_in_debate(None, 5, "presiding") == "interruption"
     assert role_in_debate(None, None, "presiding") == "chair"
@@ -94,7 +94,7 @@ def test_debate_rows_with_a_seat_also_give_the_state(page_conn):
 
 
 def test_debate_has_its_short_type_and_session_name(page_conn):
-    from pages.debate import debate_page
+    from torko.web.pages.debate import debate_page
     d = debate_page(page_conn, 683)
     assert d["kind"] == "bill" and d["kind_label"] == "Bill"
     assert d["session_label"] and "6" not in d["session_label"]

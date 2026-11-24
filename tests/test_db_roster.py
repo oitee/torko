@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-import db_roster
+from torko.db import db_roster
 
 
 class _FakeConn:
@@ -32,7 +32,7 @@ class _FakeEngine:
 class TestLoadDbRoster:
     def test_query_scopes_by_greater_than_or_equal_not_equality(self, monkeypatch):
         fake_engine = _FakeEngine(rows=[])
-        monkeypatch.setattr("db.get_engine", lambda: fake_engine)
+        monkeypatch.setattr("torko.db.engine.get_engine", lambda: fake_engine)
 
         db_roster.load_db_roster(15)
 
@@ -46,7 +46,7 @@ class TestLoadDbRoster:
             SimpleNamespace(mp_code=42, mp_name="Shri Someone Else"),
         ]
         fake_engine = _FakeEngine(rows=rows)
-        monkeypatch.setattr("db.get_engine", lambda: fake_engine)
+        monkeypatch.setattr("torko.db.engine.get_engine", lambda: fake_engine)
 
         roster = db_roster.load_db_roster(13)
 
@@ -59,7 +59,7 @@ class TestLoadDbRoster:
         def boom():
             raise RuntimeError("no postgres running")
 
-        monkeypatch.setattr("db.get_engine", boom)
+        monkeypatch.setattr("torko.db.engine.get_engine", boom)
 
         assert db_roster.load_db_roster(18) == []
 
@@ -75,6 +75,6 @@ class TestLoadDbRoster:
                 return False
 
         fake_engine = SimpleNamespace(connect=lambda: _BoomConn())
-        monkeypatch.setattr("db.get_engine", lambda: fake_engine)
+        monkeypatch.setattr("torko.db.engine.get_engine", lambda: fake_engine)
 
         assert db_roster.load_db_roster(18) == []

@@ -1,5 +1,5 @@
-import pages.common as common
-from pages.common import resolve_slug, speech_tags_cte
+from torko.web.pages import common as common
+from torko.web.pages.common import resolve_slug, speech_tags_cte
 
 ROWS = [
     (1, "Onions", "reviewed", None),

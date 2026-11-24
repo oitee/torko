@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 @pytest.fixture()
 def conn():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         c = get_engine().connect()
     except Exception as exc:  # no database on this machine

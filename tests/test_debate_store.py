@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 import pytest
 
-import debate_fetch
-import debate_store
-from debate_store import _row_to_payload, load_debate
+from torko.ingest import debate_fetch
+from torko.db import debate_store
+from torko.db.debate_store import _row_to_payload, load_debate
 
 # One `debates` row, trimmed. mp_list_raw is what JSONB actually returns:
 # already parsed, mpCode still an int.

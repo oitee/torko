@@ -3,8 +3,8 @@
 -- A merged tag resolves to its kept tag. When two items give one tag, the row keeps the source in this order:
 -- llm, dictionary, other.
 --
--- The view does not update itself. Run scripts/refresh_speech_tags.py after each change to speech_items,
--- entity_names, or tags. scripts/build_tag_related.py runs it first.
+-- The view does not update itself. Run src/torko/web/refresh_speech_tags.py after each change to speech_items,
+-- entity_names, or tags. src/torko/web/build_tag_related.py runs it first.
 -- The unique index lets REFRESH MATERIALIZED VIEW CONCURRENTLY run while the pages read the old rows.
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS speech_tags_mv AS

@@ -1,11 +1,11 @@
--- subject_labels: the label of each subject with 2 or more names, the title of its page. scripts/subject_join.py
--- ask-labels asks the LLM and writes the rows. scripts/subject_carry.py copies the label of a subject that only gained
+-- subject_labels: the label of each subject with 2 or more names, the title of its page. src/torko/enrich/subjects/subject_join.py
+-- ask-labels asks the LLM and writes the rows. src/torko/enrich/subjects/subject_carry.py copies the label of a subject that only gained
 -- close names. The rows with prompt_version 'job_folder' came one time from the label file of an earlier flow (the
 -- column imported_from).
 --
 -- subject_key is the sorted list of the entity name IDs of the subject, joined by spaces, as in the table subjects.
 -- The table only takes new rows. No program changes or deletes a row. When one subject_key has two or more rows,
--- the newest row wins (scripts/subject_answers.py).
+-- the newest row wins (src/torko/enrich/subjects/subject_answers.py).
 --
 -- source          llm: a label of the label step. llm_relabel: a label that a later LLM run wrote again for a
 --                 changed subject. A copied row keeps the source of its original.

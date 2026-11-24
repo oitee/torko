@@ -1,5 +1,5 @@
 -- Stances: the position of each speech on each kept bill of its debate.
--- scripts/judge_stances.py writes the rows. One row for each pair of a speech and a bill.
+-- src/torko/enrich/stance/judge_stances.py writes the rows. One row for each pair of a speech and a bill.
 --
 -- bill_id is the kept bill after the merge of spellings (COALESCE(bills.merged_into, bills.id)).
 -- The debate is also stored by its natural key (loksabha, session, dbslno), because a rebuild of the

@@ -1,6 +1,6 @@
 import pytest
 
-from speech_stitch import check_integrity, stitch_turns
+from torko.ingest.speech_stitch import check_integrity, stitch_turns
 
 
 def _healthy(**overrides):

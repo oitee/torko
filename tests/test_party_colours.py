@@ -1,8 +1,8 @@
 import pytest
 
-import party_history as ph
-from scripts.build_party_colours import legend_colours, pick_colours
-from scripts.load_party_history import read_party_colours
+from torko.identity import party_history as ph
+from torko.identity.build_party_colours import legend_colours, pick_colours
+from torko.identity.load_party_history import read_party_colours
 
 LEGEND = ('<span class="legend-color" style="border:1px solid black;background-color:#00bfff">&#160;</span>&#160;'
           '<a href="/wiki/Jammu_%26_Kashmir_National_Conference" title="x">JKNC</a>'
@@ -27,7 +27,7 @@ def test_read_party_colours_refuses_a_bad_colour():
 
 
 def test_the_table_reads_and_has_one_row_per_code():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         conn = get_engine().connect()
     except Exception as exc:  # no database on this machine

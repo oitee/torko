@@ -1,4 +1,4 @@
-from scripts.split_vote_pairs import collect, split_pair
+from torko.enrich.tags.split_vote_pairs import collect, split_pair
 
 
 def test_two_tags_that_share_the_vote_make_a_pair():
@@ -25,7 +25,7 @@ def test_the_pair_key_is_the_same_in_both_orders():
     assert pairs[("Rail Budget", "Railway Budget")]["p_a"] == [0.5, 0.3]
 
 
-from scripts.split_vote_pairs import answer_row, check_answers, open_merges, review_rows  # noqa: E402
+from torko.enrich.tags.split_vote_pairs import answer_row, check_answers, open_merges, review_rows  # noqa: E402
 
 
 def ans(pair, mark, keep="", confidence="high", note=""):
@@ -93,7 +93,7 @@ def test_only_a_merge_mark_with_no_decision_is_open():
 
 
 def test_a_pair_that_the_prompt_names_as_an_example_is_never_in_a_check(tmp_path):
-    from scripts.split_vote_pairs import prompt_pairs
+    from torko.enrich.tags.split_vote_pairs import prompt_pairs
     p = tmp_path / "prompt.md"
     p.write_text("Examples: `Tea` and `Tea Industry`.\nAlso `Madras`.\n`Chennai` alone.\n", encoding="utf-8")
     assert prompt_pairs(p) == {frozenset(("Tea", "Tea Industry"))}

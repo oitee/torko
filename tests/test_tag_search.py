@@ -1,5 +1,5 @@
-import tag_search
-from tag_search import matches, search, words
+from torko.enrich.tags import tag_search
+from torko.enrich.tags.tag_search import matches, search, words
 
 TAGS = [{"tag": "Arrears", "aliases": [], "n_speeches": 10}, {"tag": "Tax Arrears", "aliases": [], "n_speeches": 1}]
 SUBJECTS = [
@@ -42,7 +42,7 @@ def test_a_query_that_misses_the_tag_name_still_finds_the_tag_through_its_subjec
 
 
 def test_the_search_endpoint_returns_the_tag_with_its_subjects(monkeypatch):
-    import server
+    from torko.web import server
     monkeypatch.setattr(server, "_search_index", (TAGS, SUBJECTS, [], []))
     monkeypatch.setattr(server.search_rank, "query_vector", lambda store, q: None)
     client = server.app.test_client()
@@ -69,7 +69,7 @@ MEMBERS = [
 
 
 def test_place_label_and_state_come_from_the_note():
-    from tag_search import place_label, place_state
+    from torko.enrich.tags.tag_search import place_label, place_state
     assert place_state("District in Bihar, India.") == "Bihar"
     assert place_state("Major city in western India") is None
     assert place_label("Aurangabad (Bihar)", "District in Bihar, India.") == "Aurangabad, Bihar"
@@ -184,7 +184,7 @@ def test_suggested_tags_stop_at_the_limit_and_give_a_place_its_kind():
 
 def test_the_search_endpoint_suggests_the_near_tags_that_have_no_card(monkeypatch):
     import contextlib
-    import server
+    from torko.web import server
     monkeypatch.setattr(server, "_search_index", (SUGGEST_TAGS, [], [], []))
     monkeypatch.setattr(server.search_rank, "query_vector", lambda store, q: "[0.1]")
     monkeypatch.setattr(server, "get_engine", lambda: type("E", (), {"connect": lambda self: contextlib.nullcontext()})())
@@ -195,7 +195,7 @@ def test_the_search_endpoint_suggests_the_near_tags_that_have_no_card(monkeypatc
 
 
 def test_two_bills_of_one_name_show_their_terms():
-    from tag_search import bill_matches
+    from torko.enrich.tags.tag_search import bill_matches
     bills = [{"id": 1, "name": "Citizenship (Amendment) Bill", "year": 2019, "term": 16, "members": 20, "n_speeches": 30},
              {"id": 2, "name": "Citizenship (Amendment) Bill", "year": 2019, "term": 17, "members": 50, "n_speeches": 90}]
     out = bill_matches("citizenship amendment", bills)

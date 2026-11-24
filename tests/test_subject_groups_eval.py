@@ -1,4 +1,4 @@
-from scripts.subject_groups_eval import bin_pairs, edges_for, score
+from torko.enrich.subjects.subject_groups_eval import bin_pairs, edges_for, score
 
 
 NEIGH = {1: [(2, 0.05), (3, 0.15)], 2: [(1, 0.06), (3, 0.35)], 3: [(1, 0.15)]}

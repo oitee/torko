@@ -1,7 +1,7 @@
 import pytest
 import json
 
-from scripts.link_entities import (MODEL_ONLY, EXACT_MATCH, EXACT_VERSION, MAX_OPTIONS, NONE, Tags, decide_link, exact_tag,
+from torko.enrich.tags.link_entities import (MODEL_ONLY, EXACT_MATCH, EXACT_VERSION, MAX_OPTIONS, NONE, Tags, decide_link, exact_tag,
                                    link_question, link_state, merge_candidates, needs_decision, norm_name, outcome,
                                    rule_report, split_by_rule, write_exact_link)
 
@@ -202,7 +202,7 @@ def test_the_report_counts_the_names_that_the_list_sent_to_the_model():
 
 def test_nearest_rows_orders_tags_by_cosine_distance_and_keeps_n():
     np = pytest.importorskip("numpy")
-    from scripts.link_entities import nearest_rows
+    from torko.enrich.tags.link_entities import nearest_rows
     tags = np.array([[1.0, 0.0], [0.0, 1.0], [0.6, 0.8]], dtype=np.float32)
     rows = nearest_rows([10, 20, 30], tags, [[2.0, 0.1], [0.0, 3.0]], n=2, chunk=1)
     assert [t for t, _ in rows[0]] == [10, 30]
@@ -212,7 +212,7 @@ def test_nearest_rows_orders_tags_by_cosine_distance_and_keeps_n():
 
 
 def test_only_these_keeps_listed_names_and_free_exact_links():
-    from scripts.link_entities import only_these
+    from torko.enrich.tags.link_entities import only_these
     todo = [{"id": 1, "norm_name": "a"}, {"id": 2, "norm_name": "b"}, {"id": 3, "norm_name": "c"}]
     exact = {"c": [7], "b": [7, 8]}
     assert [r["id"] for r in only_these(todo, {1}, exact)] == [1, 3]

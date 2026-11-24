@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from bs4 import BeautifulSoup
 
-import party_history as ph
+from torko.identity import party_history as ph
 
 RAW = Path(__file__).resolve().parent.parent / "data" / "party_history" / "raw"
 
@@ -260,7 +260,7 @@ def _terms_row(term, mpsno):
 
 
 def test_manual_rows_fill_a_row_with_no_party():
-    from scripts import build_party_history as b
+    from torko.identity import build_party_history as b
     manual = [{"term": 13, "mpsno": 3960, "party": "JD(S)", "constituency": "Kanakapura"},
               {"term": 13, "mpsno": 563, "party": "", "constituency": ""}]
     rows = [_terms_row(13, 3960), _terms_row(13, 563)]
@@ -270,7 +270,7 @@ def test_manual_rows_fill_a_row_with_no_party():
 
 
 def test_manual_rows_refuse_an_unknown_party_code():
-    from scripts import build_party_history as b
+    from torko.identity import build_party_history as b
     manual = [{"term": 13, "mpsno": 3960, "party": "Janata Dal Secular", "constituency": ""}]
     with pytest.raises(SystemExit):
         b.apply_manual([_terms_row(13, 3960)], {"janatadalsecular": "JD(S)"}, manual)

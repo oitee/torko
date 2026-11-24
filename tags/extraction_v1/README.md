@@ -10,10 +10,10 @@ Run from the repo root. The database must run, and `.env` must hold `GEMINI_API_
 
 ```bash
 set -a && source .env && set +a
-python3 scripts/extract_entities.py --year 2019
-python3 scripts/extract_entities.py --term 18 --all --dry-run
-python3 scripts/extract_entities.py --term 18 --all --workers 8
-python3 scripts/extract_entities.py --all --min-words 50 --max-words 4799 --dry-run
+python -m torko.enrich.summaries.extract_entities --year 2019
+python -m torko.enrich.summaries.extract_entities --term 18 --all --dry-run
+python -m torko.enrich.summaries.extract_entities --term 18 --all --workers 8
+python -m torko.enrich.summaries.extract_entities --all --min-words 50 --max-words 4799 --dry-run
 ```
 
 | Option | Default | Meaning |

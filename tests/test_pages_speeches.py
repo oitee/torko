@@ -1,4 +1,4 @@
-from pages import speeches as S
+from torko.web.pages import speeches as S
 from tests.pages_db import page_conn  # noqa: F401
 
 
@@ -45,7 +45,7 @@ def test_routes():
 
 
 def test_tag_total_equals_tag_page(page_conn):  # noqa: F811
-    from pages.tag import tag_page
+    from torko.web.pages.tag import tag_page
     out = S.speeches(page_conn, {"tag": "rural-employment"})
     assert out["total"] == tag_page(page_conn, "rural-employment", {})["total"]
     assert S.speeches(page_conn, {"tag": "no-such-tag-xyz"}) is None
@@ -117,7 +117,7 @@ def test_group_by_member_with_party_filter(page_conn):  # noqa: F811
 
 
 def test_small_words_are_not_marked_unless_the_query_holds_nothing_else():
-    from pages.speeches import highlight_words, make_excerpt
+    from torko.web.pages.speeches import highlight_words, make_excerpt
     assert highlight_words("farmers in Punjab") == ["farmers", "punjab"]
     assert highlight_words("in") == ["in"]
     excerpt, marks = make_excerpt("Farmers in Punjab protest.", highlight_words("farmers in Punjab"))

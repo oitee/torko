@@ -1,4 +1,4 @@
-from debate_fetch import annotate_speakers
+from torko.ingest.debate_fetch import annotate_speakers
 
 
 def _seg(mp_code, label, mp_name=None):

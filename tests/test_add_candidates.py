@@ -1,5 +1,5 @@
-from entity_lookup import Entity, EntityDictionary
-from scripts.add_candidates import (GENERAL_TAGS_FILE, dictionary_rows, load_general_tags, named_mentions, next_position,
+from torko.enrich.tags.entity_lookup import Entity, EntityDictionary
+from torko.enrich.tags.add_candidates import (GENERAL_TAGS_FILE, dictionary_rows, load_general_tags, named_mentions, next_position,
                                    summary_tag_rows, without_general)
 
 LLM = [{"list": "topic", "position": 1, "name": "Railways", "type": "topic", "mention": "railway", "mention_found": True},

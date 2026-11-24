@@ -1,7 +1,7 @@
 """Tests of the place page: pure helpers (offline) and the route on the real database."""
 import time
 
-from pages.place import ROUTES, place_page, same_seat
+from torko.web.pages.place import ROUTES, place_page, same_seat
 from tests.pages_db import page_conn  # noqa: F401
 
 
@@ -44,7 +44,7 @@ def test_unknown_and_non_place_give_none(page_conn):
 
 
 def test_place_state_of_a_seat(page_conn):
-    from pages.place import place_page
+    from torko.web.pages.place import place_page
     d = place_page(page_conn, "latur", {})
     assert d["state"]["name"] == "Maharashtra" and d["state"]["slug"] == "maharashtra"
     assert isinstance(d["state"]["page"], bool)

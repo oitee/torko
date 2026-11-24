@@ -1,4 +1,4 @@
-from scripts.subject_answers import check_unit_rows, unit_record
+from torko.enrich.subjects.subject_answers import check_unit_rows, unit_record
 
 
 def test_good_set_has_no_problem():

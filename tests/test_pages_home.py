@@ -1,4 +1,4 @@
-from pages import home
+from torko.web.pages import home
 from tests.pages_db import page_conn  # noqa: F401
 
 

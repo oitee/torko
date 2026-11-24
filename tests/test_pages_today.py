@@ -1,7 +1,7 @@
 """Tests of the "On this day" page: the date parsing and the choice of the day (offline), and the route on the real database."""
 import datetime
 
-from pages.today import ROUTES, good, good_hi, nearest_day, parse_month_day, target_date, today_page
+from torko.web.pages.today import ROUTES, good, good_hi, nearest_day, parse_month_day, target_date, today_page
 from tests.pages_db import page_conn  # noqa: F401
 
 D = datetime.date

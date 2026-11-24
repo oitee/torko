@@ -1,5 +1,5 @@
 """site_exists.exists picks the check from the key name of the address, and from the rule for a slug."""
-import site_exists
+from torko.web import site_exists
 
 
 def test_an_address_with_no_key_always_exists():

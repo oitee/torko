@@ -1,9 +1,9 @@
 import pytest
 
-from scripts.apply_tag_merges import check_names, split_group
-from scripts.link_entities import norm_name
-from scripts.load_tags import apply_groups
-from tag_merges import (add_decisions, check_decision, current_decisions, load_groups, merged_aliases,
+from torko.enrich.tags.apply_tag_merges import check_names, split_group
+from torko.enrich.tags.link_entities import norm_name
+from torko.enrich.tags.load_tags import apply_groups
+from torko.enrich.tags.tag_merges import (add_decisions, check_decision, current_decisions, load_groups, merged_aliases,
                         read_decisions, resolve)
 
 
@@ -55,7 +55,7 @@ def test_a_target_row_for_a_tag_in_no_group_is_an_error():
 
 
 def test_the_decisions_in_the_database_resolve():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         conn = get_engine().connect()
     except Exception as exc:  # no database on this machine
@@ -96,7 +96,7 @@ def test_check_decision_gives_a_clear_problem():
 
 
 def test_add_decisions_skips_a_decision_equal_to_the_newest_one_and_sorts_a_no_pair():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         conn = get_engine().connect()
     except Exception as exc:  # no database on this machine

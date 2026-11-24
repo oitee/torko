@@ -1,5 +1,5 @@
-from pages.bills import OPPOSED_MIN_MEMBERS, bill_rows, short_lists, term_labels
-from tag_search import bill_matches
+from torko.web.pages.bills import OPPOSED_MIN_MEMBERS, bill_rows, short_lists, term_labels
+from torko.enrich.tags.tag_search import bill_matches
 
 
 def test_bill_rows_count_each_member_once():

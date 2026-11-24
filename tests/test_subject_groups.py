@@ -1,10 +1,8 @@
-"""Offline tests for the pure functions of scripts/subject_groups.py."""
-import sys
+"""Offline tests for the pure functions of src/torko/enrich/subjects/subject_groups.py."""
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import subject_groups as sg
+from torko.enrich.subjects import subject_groups as sg
 
 
 def test_union_groups_joins_chain_and_keeps_singletons():

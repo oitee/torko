@@ -1,6 +1,6 @@
 from conftest import first_block
 
-from debate_fetch import (
+from torko.ingest.debate_fetch import (
     _anchor_id,
     _label_colon_pos,
     _leading_bold,

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.apply_turn_text_repairs import (
+from torko.ingest.apply_turn_text_repairs import (
     FIELDS,
     TSV,
     decode_text,

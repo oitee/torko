@@ -1,4 +1,4 @@
-from scripts.subject_carry import (CHANGED, FAR, GREW, KEPT, SAME, carry_subjects, classify_units, copy_keyed_rows,
+from torko.enrich.subjects.subject_carry import (CHANGED, FAR, GREW, KEPT, SAME, carry_subjects, classify_units, copy_keyed_rows,
                                    copy_pair_rows, growth_ok, unit_map)
 
 
@@ -100,7 +100,7 @@ def test_keyed_row_is_not_copied_over_an_existing_key():
 
 
 def test_each_copied_pair_answer_keeps_its_question_and_decision_and_names_the_old_pair():
-    from scripts.subject_carry import copy_answer_rows
+    from torko.enrich.subjects.subject_carry import copy_answer_rows
     rows = [{"name_ids_a": "1 2", "name_ids_b": "3", "question": "join", "decision": "same", "confidence": "high"},
             {"name_ids_a": "1 2", "name_ids_b": "3", "question": "chain", "decision": "different", "confidence": "low"},
             {"name_ids_a": "5", "name_ids_b": "6", "question": "join", "decision": "same", "confidence": "high"}]
@@ -110,7 +110,7 @@ def test_each_copied_pair_answer_keeps_its_question_and_decision_and_names_the_o
 
 
 def test_a_copied_label_names_the_old_subject_key():
-    from scripts.subject_carry import copied_labels
+    from torko.enrich.subjects.subject_carry import copied_labels
     rows = [{"subject_key": "1 2", "label": "Dues", "source": "llm"}, {"subject_key": "3 4", "label": "Fares", "source": "llm"}]
     copies, olds = copied_labels(rows, {"1 2": "1 2 9", "3 4": "3 4"})
     assert copies == [{"subject_key": "1 2 9", "label": "Dues", "source": "llm"}] and olds == ["1 2"]
@@ -118,7 +118,7 @@ def test_a_copied_label_names_the_old_subject_key():
 
 def test_centre_is_the_normalised_mean_of_the_unit_vectors():
     import numpy as np
-    from scripts.subject_carry import centres
+    from torko.enrich.subjects.subject_carry import centres
     mat = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 0.0]], dtype=np.float32)
     cen = centres([[10, 20], [30]], mat, [10, 20, 30])
     assert np.allclose(cen[0], [2 ** -0.5, 2 ** -0.5])
@@ -128,8 +128,8 @@ def test_centre_is_the_normalised_mean_of_the_unit_vectors():
 def test_the_review_of_a_subject_that_only_gained_close_names_is_copied_to_the_new_key():
     import pytest
     from sqlalchemy import text
-    from db import get_engine
-    from scripts.subject_carry import add_review_copies
+    from torko.db.engine import get_engine
+    from torko.enrich.subjects.subject_carry import add_review_copies
     try:
         conn = get_engine().connect()
     except Exception as exc:  # no database on this machine

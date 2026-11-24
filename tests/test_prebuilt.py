@@ -1,8 +1,8 @@
 import contextlib
 import json
 
-import pages.prebuilt as pb
-from scripts import build_snapshots
+from torko.web.pages import prebuilt as pb
+from torko.web import build_snapshots
 
 
 def fake_builders(calls):
@@ -44,7 +44,7 @@ def test_send_uses_no_connection_when_the_file_exists(tmp_path):
 
 def test_route_carries_its_page_module_for_the_api_docs():
     r = pb.prebuilt_route("home_featured")
-    assert r.prebuilt == "home_featured" and r.page_module == "pages.home_featured"
+    assert r.prebuilt == "home_featured" and r.page_module == "torko.web.pages.home_featured"
 
 
 def test_to_bytes_is_the_same_as_jsonify():

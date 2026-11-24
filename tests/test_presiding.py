@@ -1,12 +1,12 @@
 import pytest
 
-from debate_fetch import (
+from torko.ingest.debate_fetch import (
     annotate_speakers,
     is_presiding_label,
     reuse_anchors,
     split_by_speaker,
 )
-from debate_fetch_legacy import split_by_speaker_legacy
+from torko.ingest.debate_fetch_legacy import split_by_speaker_legacy
 
 
 class TestIsPresidingLabel:

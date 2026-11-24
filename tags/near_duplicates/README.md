@@ -10,8 +10,8 @@ Stage 5 of the tag pipeline (`tags/linking/`) links each entity name from a spee
 
 | What | Where | Who writes it |
 |---|---|---|
-| The mark of a model on each pair of tags | The table `pipeline.tag_pair_answers` | `scripts/split_vote_pairs.py ask` |
-| The decision of a person on each `merge` mark, and the kept tag of a group | The table `pipeline.tag_merge_decisions` | `scripts/split_vote_pairs.py review-import` |
+| The mark of a model on each pair of tags | The table `pipeline.tag_pair_answers` | `src/torko/enrich/tags/split_vote_pairs.py ask` |
+| The decision of a person on each `merge` mark, and the kept tag of a group | The table `pipeline.tag_merge_decisions` | `src/torko/enrich/tags/split_vote_pairs.py review-import` |
 | The rules of the model | `prompts/merge_v2.md` (in git) | A person |
 | The raw answers of a run, and the review files | `runs/` (git ignores it) | The script |
 
@@ -26,12 +26,12 @@ The rule of the review: a merge must not make a tag more general than what the s
 ```bash
 source .venv/bin/activate
 set -a && source .env && set +a
-python3 scripts/split_vote_pairs.py ask --dry-run                 # count the pairs with no mark, call no model
-python3 scripts/split_vote_pairs.py ask --sample 50               # ask the LLM about 50 of them, store the marks
-python3 scripts/split_vote_pairs.py review-export                 # write tags/near_duplicates/runs/review/open_<date>.tsv
-python3 scripts/split_vote_pairs.py review-import tags/near_duplicates/runs/review/open_<date>.tsv --dry-run
-python3 scripts/split_vote_pairs.py review-import tags/near_duplicates/runs/review/open_<date>.tsv
-python3 scripts/apply_tag_merges.py --dry-run
+python -m torko.enrich.tags.split_vote_pairs ask --dry-run                 # count the pairs with no mark, call no model
+python -m torko.enrich.tags.split_vote_pairs ask --sample 50               # ask the LLM about 50 of them, store the marks
+python -m torko.enrich.tags.split_vote_pairs review-export                 # write tags/near_duplicates/runs/review/open_<date>.tsv
+python -m torko.enrich.tags.split_vote_pairs review-import tags/near_duplicates/runs/review/open_<date>.tsv --dry-run
+python -m torko.enrich.tags.split_vote_pairs review-import tags/near_duplicates/runs/review/open_<date>.tsv
+python -m torko.enrich.tags.apply_tag_merges --dry-run
 ```
 
 `ask` finds the pairs of today. For each entity name without a tag, it reads the stored stage 5 answer and takes the two tags with the highest probability. It keeps the pair when the two probabilities together reach 0.7 and the second reaches 0.2 (`--min-sum`, `--min-second`). A pair with a merged tag is left out. Then it asks the LLM about each pair with no stored mark, 20 pairs in one call, and stores the checked marks. A run of more than 500 pairs stops, unless `--max-pairs` allows more.
@@ -56,19 +56,19 @@ The first review (18 and 19 October 2026) accepted 185 merges and rejected 27. T
 ```bash
 source .venv/bin/activate
 set -a && source .env && set +a
-python3 scripts/apply_tag_merges.py --dry-run
-python3 scripts/apply_tag_merges.py
-python3 scripts/embed_tags.py --task-type RETRIEVAL_DOCUMENT
-python3 scripts/link_entities.py
+python -m torko.enrich.tags.apply_tag_merges --dry-run
+python -m torko.enrich.tags.apply_tag_merges
+python -m torko.enrich.tags.embed_tags --task-type RETRIEVAL_DOCUMENT
+python -m torko.enrich.tags.link_entities
 ```
 
-`scripts/apply_tag_merges.py` calls no model. It writes these changes in one transaction:
+`src/torko/enrich/tags/apply_tag_merges.py` calls no model. It writes these changes in one transaction:
 
 - Each kept tag gets the names and aliases of its merged tags as aliases, and its new name or type.
 - Each merged tag gets status `merged` and `merged_into` = the kept tag. The row stays.
 - The links of entity names, the recognised-tag rows of `speech_items`, and the parents of subjects move to the kept tag.
-- An entity name with no tag is decided again by stage 5 when two or more tags of one group together got 0.7 or more of its vote. The script clears `tag_set_version` of these names, so the next run of `scripts/link_entities.py` decides them again.
+- An entity name with no tag is decided again by stage 5 when two or more tags of one group together got 0.7 or more of its vote. The script clears `tag_set_version` of these names, so the next run of `src/torko/enrich/tags/link_entities.py` decides them again.
 
-A second run changes nothing. `scripts/load_tags.py` applies the same groups to the rows of the tag lists, so a reload keeps the merges. Every step that offers tags as options skips the status `merged`.
+A second run changes nothing. `src/torko/enrich/tags/load_tags.py` applies the same groups to the rows of the tag lists, so a reload keeps the merges. Every step that offers tags as options skips the status `merged`.
 
 After a merge, one speech can have two recognised-tag rows that point to one kept tag. Each row keeps its own relevance decision. A count per speech and tag must count each pair once.

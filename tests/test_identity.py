@@ -1,13 +1,13 @@
-from identity.final import choose, person_key
-from identity.gate import judge
-from identity.labels import read_label
-from identity.names import similarity
-from identity.pacing import Pace
-from identity.plan import plan_all, plan_label
-from identity.resolver import options_hash, resolve
-from identity.retrieve import build_options, rule_answer
-from identity.store import person_detail
-from identity.types import Answer, Entry, LabelRow, ParsedLabel
+from torko.identity.final import choose, person_key
+from torko.identity.gate import judge
+from torko.identity.labels import read_label
+from torko.identity.names import similarity
+from torko.identity.pacing import Pace
+from torko.identity.plan import plan_all, plan_label
+from torko.identity.resolver import options_hash, resolve
+from torko.identity.retrieve import build_options, rule_answer
+from torko.identity.store import person_detail
+from torko.identity.types import Answer, Entry, LabelRow, ParsedLabel
 
 
 def _member(number, name, seat):

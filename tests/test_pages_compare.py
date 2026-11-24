@@ -1,6 +1,6 @@
 from collections import Counter
 
-import pages.compare as c
+from torko.web.pages import compare as c
 from tests.pages_db import page_conn  # noqa: F401
 
 

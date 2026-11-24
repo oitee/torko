@@ -1,5 +1,5 @@
 """The rules of the search test set: the score, the combined marks, and the reading of the questions."""
-import search_eval
+from torko.evals import search_eval
 
 
 def test_recall_counts_known_speeches_in_the_first_ten_only():

@@ -2,10 +2,10 @@ import math
 
 import pytest
 
-from scripts.embed_tags import to_embed
-from scripts.load_tags import parse_rows
-from scripts.tag_bakeoff import best_rank
-from tag_embed import build_input_text, clean_aliases, input_hash, normalise, to_pgvector
+from torko.enrich.tags.embed_tags import to_embed
+from torko.enrich.tags.load_tags import parse_rows
+from torko.enrich.tags.tag_bakeoff import best_rank
+from torko.enrich.tags.tag_embed import build_input_text, clean_aliases, input_hash, normalise, to_pgvector
 
 
 def test_input_text_holds_name_aliases_type_domain_and_description():

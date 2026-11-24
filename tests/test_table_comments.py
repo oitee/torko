@@ -16,7 +16,7 @@ SCHEMAS = ("pipeline", "app", "live")
 
 @pytest.fixture(scope="module")
 def relations():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         conn = get_engine().connect()
     except Exception as exc:  # no database on this machine

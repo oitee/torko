@@ -1,6 +1,6 @@
 import datetime
 
-from pages import quotes, tag
+from torko.web.pages import quotes, tag
 from tests.pages_db import page_conn  # noqa: F401
 
 def test_shape_tag_keeps_keys_and_adds_named_counts():
@@ -74,7 +74,7 @@ def test_shape_tag_header_members_and_peak():
 
 def test_tag_page_header_term_and_quote_on_database(page_conn):  # noqa: F811
     from sqlalchemy import text
-    from pages.common import tag_speeches
+    from torko.web.pages.common import tag_speeches
     out = tag.tag_page(page_conn, "farmers", {})
     ids = [r[0] for r in tag_speeches(page_conn, 37)]
     direct = page_conn.execute(text("SELECT count(DISTINCT person_id) FROM speeches WHERE id = ANY(:s)"), {"s": ids}).scalar()
@@ -90,7 +90,7 @@ def test_tag_page_header_term_and_quote_on_database(page_conn):  # noqa: F811
 def test_tag_years_follow_the_debate_date(page_conn):  # noqa: F811
     from sqlalchemy import text
     out = tag.tag_page(page_conn, "farmers", {})
-    from pages.common import tag_speeches
+    from torko.web.pages.common import tag_speeches
     ids = [r[0] for r in tag_speeches(page_conn, 37)]
     by_year = dict(page_conn.execute(text("""
         SELECT extract(year FROM d.debate_date)::int, count(*) FROM speeches s JOIN debates d ON d.id = s.debate_id

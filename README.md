@@ -156,7 +156,7 @@ You need Python 3, Docker, and Node.js 22.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e '.[dev,subjects]'
 cd web && npm install && cd ..
 ```
 
@@ -177,10 +177,10 @@ docker compose up -d
 The database starts empty. Run these four commands one time, in this order.
 
 ```bash
-python3 scripts/load_roster.py
-python3 -u scripts/import_debates.py
-python3 -u scripts/populate_turns.py
-python3 -u scripts/populate_speeches.py
+python -m torko.identity.load_roster
+python -u -m torko.ingest.import_debates
+python -u -m torko.ingest.populate_turns
+python -u -m torko.ingest.populate_speeches
 ```
 
 1. The first script loads the member roster from the sansad.in API.
@@ -188,7 +188,7 @@ python3 -u scripts/populate_speeches.py
 3. The third script reads the stored HTML and writes the speaking turns.
 4. The fourth script groups the turns into speeches.
 
-The tag steps are in `scripts/`. Each step needs an LLM key in `.env`. The README of each folder under `tags/` gives its commands.
+The tag steps are in `src/torko/enrich/`. Each step needs an LLM key in `.env`. The README of each folder under `tags/` gives its commands.
 
 ### 3. Start the site
 
@@ -196,7 +196,7 @@ Build the site, then start the server.
 
 ```bash
 cd web && npm run build && cd ..
-set -a && source .env && set +a && python3 server.py
+set -a && source .env && set +a && python -m torko.web.server
 ```
 
 Open http://localhost:5050/. The address `/` opens the Home page.
@@ -214,8 +214,8 @@ cd web && npm run dev
 ### Read one debate from the command line
 
 ```bash
-python3 debate_fetch.py --loksabha 18 --session 3 --dbslno 1758
-python3 debate_fetch_legacy.py --loksabha 13 --session 14 --dbslno 7793
+python -m torko.ingest.debate_fetch --loksabha 18 --session 3 --dbslno 1758
+python -m torko.ingest.debate_fetch_legacy --loksabha 13 --session 14 --dbslno 7793
 ```
 
 Add the `--summary-only` flag to hide the per-turn previews.
@@ -252,9 +252,12 @@ psql -c "SELECT n.nspname, c.relname, obj_description(c.oid, 'pg_class') FROM pg
 
 | Path | Holds |
 |---|---|
-| `*.py` (top folder) | The readers, the name matching, the database access, the tag search, and the web server. |
-| `pages/` | The data of each page of the site, under `/api/`. |
-| `scripts/` | The steps that import the debates, rebuild the tables, and run the tag steps. |
+| `src/torko/` | The Python package. Each step runs as a module, for example `python -m torko.enrich.tags.judge_items`. |
+| `src/torko/ingest/` | The readers of the debates, the name matching, and the import steps. |
+| `src/torko/identity/` | The members, the parties, and the names of unnamed speakers. |
+| `src/torko/enrich/` | The paid steps and their helpers: summaries, tags, subjects, bills, stance, and arguments. |
+| `src/torko/llm/`, `src/torko/db/` | The model clients and the database access. |
+| `src/torko/web/` | The web server, and in `pages/` the data of each page under `/api/`. |
 | `tags/` | One folder for each tag step, with its README, its input data, and its results. |
 | `data/` | Hand-checked data: name aliases, text repairs, and the party of each member in each term. |
 | `db/init/` | The SQL that creates the database tables. `15-schemas.sql` puts each table in its schema. |

@@ -1,4 +1,4 @@
-import scripts.group_arguments as ga
+from torko.enrich.arguments import group_arguments as ga
 
 
 def test_a_list_with_the_join_call_records_both_prompts():

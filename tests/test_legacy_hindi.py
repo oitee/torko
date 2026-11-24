@@ -1,5 +1,5 @@
-from legacy_hindi import decode_legacy_hindi, looks_encoded
-from debate_fetch_legacy import split_by_speaker_legacy
+from torko.ingest.legacy_hindi import decode_legacy_hindi, looks_encoded
+from torko.ingest.debate_fetch_legacy import split_by_speaker_legacy
 
 # The whole-word glyph sequence for श्री, the honorific that opens most Hindi speaker labels.
 _CARRIER = "gÉÉÒ "

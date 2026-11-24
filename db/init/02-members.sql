@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS persons (
 --
 -- code  the short code, for example INC or SHSUBT. sansad.in gives most codes.
 --       The table pipeline.party_codes gives the rest.
--- name  the full name. scripts/load_roster.py and scripts/load_party_history.py
+-- name  the full name. src/torko/identity/load_roster.py and src/torko/identity/load_party_history.py
 --       write it.
 --
 -- TODO: links between parties, for example 'renamed from' (TRS to BRS) and
@@ -191,7 +191,7 @@ ON CONFLICT (code) DO NOTHING;
 -- exactly one person in the roster. A code whose labels name two people gets no
 -- row. Codes 10000 and above are left out: the source reuses them for
 -- different ministers (10008 is Ravi Shankar Prasad and also Anbumani Ramadoss).
--- scripts/populate_mpcode_aliases.py fills this table.
+-- src/torko/identity/populate_mpcode_aliases.py fills this table.
 CREATE TABLE IF NOT EXISTS mpcode_aliases (
     mp_code        TEXT PRIMARY KEY,               -- the debate code (turns.mp_code)
     person_id      INT  NOT NULL REFERENCES persons(id),
@@ -213,9 +213,9 @@ CREATE INDEX IF NOT EXISTS mpcode_aliases_person_idx ON mpcode_aliases (person_i
 -- The key is the term plus the exact label, after the removal of extra spaces.
 -- A row for one term never applies in another term.
 --
--- scripts/populate_turns.py uses a row only when the parser found no member and
+-- src/torko/ingest/populate_turns.py uses a row only when the parser found no member and
 -- no chair role for the turn. Such a turn has name_source 'label-alias'. The
--- table is the only store of the rows. scripts/label_aliases.py adds rows from
+-- table is the only store of the rows. src/torko/identity/label_aliases.py adds rows from
 -- the answers of the label steps or from an outside list, and never replaces a row.
 CREATE TABLE IF NOT EXISTS label_aliases (
     loksabha      SMALLINT NOT NULL REFERENCES lok_sabhas(number),

@@ -1,8 +1,8 @@
 import pytest
 
-from scripts.embed_summaries import estimate_tokens, to_embed
-from scripts.summary_tags_review import pick_random, render_speech
-from tag_embed import input_hash
+from torko.enrich.summaries.embed_summaries import estimate_tokens, to_embed
+from torko.enrich.summaries.summary_tags_review import pick_random, render_speech
+from torko.enrich.tags.tag_embed import input_hash
 
 
 def row(i, summary):

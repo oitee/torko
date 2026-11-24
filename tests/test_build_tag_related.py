@@ -1,6 +1,6 @@
-from scripts.build_tag_related import rank_related
+from torko.web.build_tag_related import rank_related
 from tests.pages_db import page_conn  # noqa: F401
-from pages import tag
+from torko.web.pages import tag
 
 TOTAL = 107949
 # Real numbers from the build on the local database (Sugarcane case).

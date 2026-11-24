@@ -1,6 +1,6 @@
 from collections import Counter
 
-from scripts.subject_parents import (NONE, build_candidates, needs_decision, parent_question, parent_state,
+from torko.enrich.subjects.subject_parents import (NONE, build_candidates, needs_decision, parent_question, parent_state,
                                      pick_examples)
 
 
@@ -51,7 +51,7 @@ def test_examples_come_from_several_names_without_a_repeated_speech():
 
 
 def test_the_strict_rule_needs_one_linked_tag_that_is_also_nearest():
-    from scripts.subject_parents import strict_rule
+    from torko.enrich.subjects.subject_parents import strict_rule
     near = lambda t, d: {"tag_id": t, "source": "near", "distance": d}
     linked = lambda t, d: {"tag_id": t, "source": "linked", "distance": d}
     assert strict_rule([linked(1, 0.2), near(2, 0.3)]) == 0
@@ -77,7 +77,7 @@ def _near(t, d):
 
 
 def test_the_strict_rule_decides_first_and_the_rest_go_to_the_model():
-    from scripts.subject_parents import split_by_rule
+    from torko.enrich.subjects.subject_parents import split_by_rule
     a, b = {"id": 1, "key": "1 2"}, {"id": 2, "key": "3"}
     by_rule, by_model = split_by_rule([(a, [_linked(7, 0.2), _near(8, 0.3)]), (b, [_linked(7, 0.4), _near(8, 0.3)])])
     assert [(s["id"], i) for s, _, i in by_rule] == [(1, 0)]
@@ -86,7 +86,7 @@ def test_the_strict_rule_decides_first_and_the_rest_go_to_the_model():
 
 def test_a_rule_row_names_the_rule_and_the_parent():
     import json
-    from scripts.subject_parents import RULE_BY, rule_rows
+    from torko.enrich.subjects.subject_parents import RULE_BY, rule_rows
     tags = {7: {"tag": "Arrears"}, 8: {"tag": "Wages"}}
     rows = rule_rows([({"id": 1, "key": "1 2"}, [_linked(7, 0.2), _near(8, 0.3)], 0)], tags, 11)
     r = rows[0]

@@ -9,7 +9,7 @@ Input: the table `speech_items` (items with `list = 'other'` and `mention_found 
 ```bash
 source .venv/bin/activate
 set -a && source .env && set +a
-python3 scripts/build_entity_dictionary.py
+python -m torko.enrich.tags.build_entity_dictionary
 ```
 
 The build script writes the CSV file. Nobody edits the CSV file by hand. To change the dictionary, change the script or `data/exclude.tsv` and build again.

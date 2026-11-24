@@ -1,5 +1,5 @@
-from scripts.load_subjects import subject_rows, subject_units
-from scripts.subject_answers import check_unit_rows, unit_rows
+from torko.enrich.subjects.load_subjects import subject_rows, subject_units
+from torko.enrich.subjects.subject_answers import check_unit_rows, unit_rows
 
 
 def test_subject_rows_sort_the_name_ids_into_the_key():

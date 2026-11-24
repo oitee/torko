@@ -1,6 +1,6 @@
-from debate_fetch import _folded_key, _name_agreement, is_crowd_label, is_presiding_label
+from torko.ingest.debate_fetch import _folded_key, _name_agreement, is_crowd_label, is_presiding_label
 
-from alias_build import SYNTHETIC_MIN, build_aliases, is_synthetic_code
+from torko.identity.alias_build import SYNTHETIC_MIN, build_aliases, is_synthetic_code
 
 # Toy fixtures. _fold and _agree are stand-ins, not the real functions.
 PERSONS = {  # folded key (toy _fold) -> person id

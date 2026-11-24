@@ -7,10 +7,10 @@ This step gives each member a party and a constituency for each Lok Sabha term, 
 Run from the repo root.
 
 ```bash
-python3 -I scripts/fetch_party_sources.py       # network: writes raw/
-python3 -I scripts/build_party_history.py       # no network, reads two pipeline tables: writes results/
-python3 scripts/build_party_colours.py          # no network: replaces the rows of pipeline.party_colours
-python3 -m scripts.load_party_history           # database: one speakers row for each (member, term)
+python3 -I src/torko/identity/fetch_party_sources.py       # network: writes raw/
+python3 -I src/torko/identity/build_party_history.py       # no network, reads two pipeline tables: writes results/
+python -m torko.identity.build_party_colours          # no network: replaces the rows of pipeline.party_colours
+python -m torko.identity.load_party_history           # database: one speakers row for each (member, term)
 ```
 
 Only `build_party_colours.py` has a flag: `--dry-run` counts the colours and writes nothing. The build, the colour step, and the loader need the database settings from `.env`. Each run of the loader first resets the last-term rows to the sansad.in values, then applies the rows of `pipeline.party_events`. Each step stops before any write when one of its input tables is empty.
@@ -40,7 +40,7 @@ Each row of the five tables of facts about members must say where its fact came 
 - `pipeline.party_events`: `term`, `mpsno`, `name`, `effective_from`, `party`, `constituency`, `kind`, `source`, `note`. The loader reads it. A row of kind `election` has no date and gives the party at the election where a source was wrong. Other rows are formal changes inside a term with a date: by-election, split, merger, or expulsion.
 - `pipeline.party_manual`: `term`, `mpsno`, `name`, `last_term`, `turns`, `words`, `why`, `party`, `constituency`, `source_url`, `note`. The (member, term) pairs that have no party after all rules. Fill `party` with a known party code and give a source link. The build refuses an unknown code.
 - `pipeline.non_member_parties`: `term`, `mpsno`, `name`, `party`, `note`. The party of a speaker who is not a Lok Sabha member in the term, for example a Rajya Sabha minister.
-- `pipeline.party_colours`: `code`, `colour`, `wiki_article`, `term`. The colour of each party, from the legends of the Wikipedia member lists. `scripts/build_party_colours.py` replaces all its rows. A party with two colours takes the colour of the latest term. The loader writes it to `parties.colour`, and refuses an unknown code or a colour that is not `#RRGGBB`. A party with no row gets no colour.
+- `pipeline.party_colours`: `code`, `colour`, `wiki_article`, `term`. The colour of each party, from the legends of the Wikipedia member lists. `src/torko/identity/build_party_colours.py` replaces all its rows. A party with two colours takes the colour of the latest term. The loader writes it to `parties.colour`, and refuses an unknown code or a colour that is not `#RRGGBB`. A party with no row gets no colour.
 - `pipeline.state_names`: `spelling`, `state`, `note`. Each spelling of a state in the sources, and the one fixed name for it. The loader writes one row to the table `states` for each fixed name, and refuses a spelling that is not in the table. A NULL `state` means no state, for example "Nominated". A renamed state keeps one name (Orissa is Odisha). A state with a different area has its own name (Ladakh).
 - `pipeline.manual_states`: `term`, `mpsno`, `name`, `constituency`, `speakers_source`, `state`, `source_url`, `note`. The (member, term) pairs that get no state from `speaker_terms.tsv` or from sansad.in. Fill `state` with a spelling from `state_names`, and give a source link. The loader reads this table last. A filled `state` replaces the state of every row of that pair. A NULL `state` changes nothing, so the state stays empty. The table has one row for each pair at most.
 

@@ -1,4 +1,4 @@
-from legacy_hindi import decode_legacy_hindi, looks_encoded
+from torko.ingest.legacy_hindi import decode_legacy_hindi, looks_encoded
 
 
 class TestSingleGlyphKeysDoNotArmTheDecoder:

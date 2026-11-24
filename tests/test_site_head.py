@@ -1,7 +1,7 @@
 """site_head writes the title and the description of one page into the HTML shell."""
 import datetime
 
-import site_head
+from torko.web import site_head
 
 SHELL = ('<title>Torko</title>\n<meta name="description" content="General." />\n'
          '<meta property="og:title" content="Torko · Lok Sabha debates" />\n'

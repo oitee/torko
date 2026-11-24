@@ -1,4 +1,4 @@
-from text_match import norm
+from torko.text_match import norm
 
 
 def test_norm_makes_typographic_marks_plain_and_folds_case():

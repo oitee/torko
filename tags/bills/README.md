@@ -27,9 +27,9 @@ Run from the repo root. The database must run, and `.env` must hold `GEMINI_API_
 
 ```bash
 set -a && source .env && set +a
-python3 scripts/extract_bills.py --sample 12
-python3 scripts/extract_bills.py --term 18 --all --dry-run
-python3 scripts/extract_bills.py --all --workers 8
+python -m torko.enrich.bills.extract_bills --sample 12
+python -m torko.enrich.bills.extract_bills --term 18 --all --dry-run
+python -m torko.enrich.bills.extract_bills --all --workers 8
 ```
 
 | Option | Default | Meaning |
@@ -126,25 +126,25 @@ These counts show what the checks kept. They do not show that each kept bill is 
 - About half have no moved bill. Examples: a debate on Demands for Supplementary Grants, a bill that the House deferred, a bill that the Secretary-General only laid on the Table, and a debate with a wrong type in the source.
 - About half have a moved bill that the year check dropped, because the text near the name gives no year. Examples: "Introduction of Patents (Amendment) Bill", and the Appropriation bills that give only a financial year, for example "for the year 2000-2001". The rule "no bill is better than a wrong bill" keeps them out. An outside list of bills can give their year later.
 
-**A fix of the ordinal check.** The first version of the check treated each name with "Constitution" and "Amendment" as an amendment of the Constitution. It dropped 63 names such as "Constitution (Scheduled Castes) Order (Amendment) Bill, 2012", and 8 other names. 5 of them are "Sixth Schedule to the Constitution (Amendment) Bill", 2 are "Constitution (Amendment) Bill" with no number, and 1 has the number in digits ("107 th"). `scripts/recheck_bills.py` applied the new check to the stored answers with no model call. The kept pairs went from 2,325 to 2,396.
+**A fix of the ordinal check.** The first version of the check treated each name with "Constitution" and "Amendment" as an amendment of the Constitution. It dropped 63 names such as "Constitution (Scheduled Castes) Order (Amendment) Bill, 2012", and 8 other names. 5 of them are "Sixth Schedule to the Constitution (Amendment) Bill", 2 are "Constitution (Amendment) Bill" with no number, and 1 has the number in digits ("107 th"). `src/torko/enrich/bills/recheck_bills.py` applied the new check to the stored answers with no model call. The kept pairs went from 2,325 to 2,396.
 
 ```bash
 set -a && source .env && set +a
-python3 scripts/recheck_bills.py            # dry run
-python3 scripts/recheck_bills.py --commit
+python -m torko.enrich.bills.recheck_bills            # dry run
+python -m torko.enrich.bills.recheck_bills --commit
 ```
 
 **A known risk for the merge step.** Two different bills can have the same name and year when the name has no number, for example "Constitution (Amendment) Bill, 2000". Such bills get the same `bill_key`, so the exact-key merge joins them. 2 kept names have this form today.
 
 ## Step 4: the decision model checks the role (2026-11-13)
 
-`scripts/judge_bills.py` asks the decision model one question for each name that passed the checks: is this bill before the House in this debate? The answers are `moved`, `mentioned`, and `unsure`. The model reads the same input text as the extraction. A name is kept when `moved` has a probability of 0.7 or more. `--rethreshold` computes `kept` again from the stored answers with no model call.
+`src/torko/enrich/bills/judge_bills.py` asks the decision model one question for each name that passed the checks: is this bill before the House in this debate? The answers are `moved`, `mentioned`, and `unsure`. The model reads the same input text as the extraction. A name is kept when `moved` has a probability of 0.7 or more. `--rethreshold` computes `kept` again from the stored answers with no model call.
 
 ```bash
 set -a && source .env && set +a
-python3 scripts/judge_bills.py --sample 12 --dry-run
-python3 scripts/judge_bills.py --all --workers 8
-python3 scripts/judge_bills.py --rethreshold --keep-p 0.6
+python -m torko.enrich.bills.judge_bills --sample 12 --dry-run
+python -m torko.enrich.bills.judge_bills --all --workers 8
+python -m torko.enrich.bills.judge_bills --rethreshold --keep-p 0.6
 ```
 
 **The wording of the question decides the result.** The test set was the 33 debates of prompt `v1`. They hold 34 moved bills and 22 `mentioned` names, mostly the Act that a bill amends. Four versions of the question gave these results (the probability of `moved`):
@@ -169,7 +169,7 @@ The review files were `results/judge_2026-11-13*.md`, which git does not track. 
 
 ## Step 5: one row for each bill, and one summary for each bill (2026-11-13)
 
-`scripts/merge_bills.py` joins the spellings of one bill.
+`src/torko/enrich/bills/merge_bills.py` joins the spellings of one bill.
 
 1. Candidates: two kept bills of the same year whose names have a `pg_trgm` similarity of 0.6 or more. There were 961 such pairs.
 2. Hard rules in code remove a pair when the amendment numbers differ (50 pairs), when the digits in the names differ (418 pairs, for example "Appropriation (No. 2) Bill" and "Appropriation (No. 3) Bill"), or when the ordinal words differ (84 pairs, for example "Second Amendment" and "Amendment").
@@ -182,13 +182,13 @@ A manual review of the edge cases found the merges correct. They join spelling f
 
 ```bash
 set -a && source .env && set +a
-python3 scripts/merge_bills.py --candidates
-python3 scripts/merge_bills.py --judge
-python3 scripts/merge_bills.py --apply
-python3 scripts/merge_bills.py --summaries
-python3 scripts/merge_bills.py --join-sample 12
-python3 scripts/merge_bills.py --join-all --dry-run
-python3 scripts/merge_bills.py --join-all
+python -m torko.enrich.bills.merge_bills --candidates
+python -m torko.enrich.bills.merge_bills --judge
+python -m torko.enrich.bills.merge_bills --apply
+python -m torko.enrich.bills.merge_bills --summaries
+python -m torko.enrich.bills.merge_bills --join-sample 12
+python -m torko.enrich.bills.merge_bills --join-all --dry-run
+python -m torko.enrich.bills.merge_bills --join-all
 ```
 
 `--join-all` joins the summaries of each bill that needs it: a bill with two or more summaries and no joined summary, or a bill whose summaries changed since the join. A new debate of a known bill adds a summary, so its bill is joined again. The column `bills.summary_input_sha256` keeps the hash of the text that the model joined, and a different hash means a change. A failed call keeps the old summary. `--dry-run` prints the count and calls no model.

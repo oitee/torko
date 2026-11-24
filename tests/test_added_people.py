@@ -1,18 +1,16 @@
-"""The added people and the Rajya Sabha links come from three tables (scripts/load_added_people.py).
+"""The added people and the Rajya Sabha links come from three tables (src/torko/identity/load_added_people.py).
 
 The first test needs no database. The other tests read the local database, and they are skipped when no database
 answers.
 """
-import sys
 from pathlib import Path
 
 import pytest
 from sqlalchemy import text
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
 
-from load_added_people import check_not_empty  # noqa: E402
+from torko.identity.load_added_people import check_not_empty  # noqa: E402
 
 
 def test_the_load_stops_when_a_table_is_empty():
@@ -25,7 +23,7 @@ def test_the_load_stops_when_a_table_is_empty():
 
 @pytest.fixture(scope="module")
 def conn():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         c = get_engine().connect()
     except Exception as exc:  # no database on this machine

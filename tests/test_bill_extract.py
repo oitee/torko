@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-import bill_extract as be
+from torko.enrich.bills import bill_extract as be
 
 DATA = Path(__file__).parent / "data" / "bills"
 

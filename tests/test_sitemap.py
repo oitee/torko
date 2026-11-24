@@ -1,6 +1,6 @@
 import xml.etree.ElementTree as ET
 
-import sitemap
+from torko.web import sitemap
 
 
 def tag(i, name, kind="topic", n=0, status="reviewed"):

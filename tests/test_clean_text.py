@@ -1,4 +1,4 @@
-from debate_fetch import _clean_inline, html_to_clean_text
+from torko.ingest.debate_fetch import _clean_inline, html_to_clean_text
 
 
 class TestCleanInline:

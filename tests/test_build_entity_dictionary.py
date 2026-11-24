@@ -1,6 +1,6 @@
 import csv
 
-from scripts.build_entity_dictionary import COLUMNS, OFFICE_REASON, build, csv_row, has_office_word, load_exclusions, source_group, write_csv
+from torko.enrich.tags.build_entity_dictionary import COLUMNS, OFFICE_REASON, build, csv_row, has_office_word, load_exclusions, source_group, write_csv
 
 
 def row(speech, name, mention, model="gemini-3.8-flash", type_="law", salience=3):
@@ -175,7 +175,7 @@ def test_an_excluded_name_is_dropped_whatever_its_spelling_and_the_count_goes_to
 
 
 def test_an_excluded_name_does_not_exclude_a_longer_name_that_contains_it():
-    from entity_lookup import spelling_key
+    from torko.enrich.tags.entity_lookup import spelling_key
     ex = {"name": {spelling_key("India"): "country"}, "mention": {}}
     rows = uses("Air India", "air india", [1, 2, 3]) + uses("India", "india", [1, 2, 3])
     entries, _ = build(rows, ex)
@@ -183,7 +183,7 @@ def test_an_excluded_name_does_not_exclude_a_longer_name_that_contains_it():
 
 
 def test_an_excluded_name_does_not_make_a_mention_ambiguous():
-    from entity_lookup import spelling_key
+    from torko.enrich.tags.entity_lookup import spelling_key
     ex = {"name": {spelling_key("Parliament"): "body"}, "mention": {}}
     rows = uses("Parliament", "shared word", [1, 2, 3]) + uses("Bill", "shared word", [4, 5, 6])
     entries, summary = build(rows, ex)
@@ -215,6 +215,6 @@ def test_the_summary_counts_the_distinct_speeches_of_the_source():
 
 
 def test_the_real_exclusion_file_loads_and_has_the_three_columns_filled():
-    from scripts.build_entity_dictionary import EXCLUDE_FILE
+    from torko.enrich.tags.build_entity_dictionary import EXCLUDE_FILE
     ex = load_exclusions(EXCLUDE_FILE)
     assert ex["name"] and all(ex["name"].values())

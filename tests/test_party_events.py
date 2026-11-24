@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-import party_history as ph
+from torko.identity import party_history as ph
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "party_history"
 
@@ -23,7 +23,7 @@ KINDS = {"election", "by-election", "split", "merger", "expulsion"}
 
 @pytest.fixture(scope="module")
 def tables():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         conn = get_engine().connect()
     except Exception as exc:  # no database on this machine

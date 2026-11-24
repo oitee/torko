@@ -1,6 +1,6 @@
 from urllib.robotparser import RobotFileParser
 
-import robots
+from torko.web import robots
 
 BASE = "https://torko.in"
 

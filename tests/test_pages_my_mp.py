@@ -1,4 +1,4 @@
-from pages.my_mp import count_tags, group_members, my_mp_page, norm, rank_seats
+from torko.web.pages.my_mp import count_tags, group_members, my_mp_page, norm, rank_seats
 from tests.pages_db import page_conn  # noqa: F401
 
 

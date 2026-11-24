@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from scripts.subject_join import agreement, stored_sample
-from scripts.subject_pair_ask import (JOIN_PROMPT, PROMPTS, batches, check_decision_answer, check_llm_answers,
+from torko.enrich.subjects.subject_join import agreement, stored_sample
+from torko.enrich.subjects.subject_pair_ask import (JOIN_PROMPT, PROMPTS, batches, check_decision_answer, check_llm_answers,
                                       pair_block, read_done, rules_text)
 
 
@@ -90,7 +90,7 @@ def test_the_sample_leaves_out_the_pairs_of_an_earlier_run():
 
 
 def test_the_limit_table_counts_the_kept_answers_of_each_stored_decision():
-    from scripts.subject_join import limit_table
+    from torko.enrich.subjects.subject_join import limit_table
     pairs = [{"pair_id": "R1", "stored_decision": "same"}, {"pair_id": "R2", "stored_decision": "different"},
              {"pair_id": "R3", "stored_decision": "same"}]
     answers = {"R1": {"p_same": 0.9}, "R2": {"p_same": 0.6}, "R3": {"decision": "same"}}
@@ -98,7 +98,7 @@ def test_the_limit_table_counts_the_kept_answers_of_each_stored_decision():
 
 
 def test_each_thinking_level_gets_its_own_answer_file():
-    from scripts.subject_join import answer_file_name
+    from torko.enrich.subjects.subject_join import answer_file_name
     assert answer_file_name("llm") == "answers_llm.jsonl"
     assert answer_file_name("llm", "low") == "answers_llm-low.jsonl"
     assert answer_file_name("llm", None, "chain_v2.md") == "answers_llm-chain_v2.jsonl"
@@ -115,7 +115,7 @@ class _Reply:
 
 
 def test_the_llm_call_sends_the_thinking_level_only_when_one_is_given(monkeypatch):
-    import llm
+    from torko.llm import client as llm
     sent = []
     monkeypatch.setattr(llm.requests, "post", lambda url, json, headers, timeout: sent.append(json) or _Reply())
     llm.generate("m", "system", "body", "key", {"type": "object"})
@@ -127,7 +127,7 @@ def test_the_llm_call_sends_the_thinking_level_only_when_one_is_given(monkeypatc
 
 
 def test_a_pair_is_stored_in_byte_order():
-    from scripts.subject_answers import ordered
+    from torko.enrich.subjects.subject_answers import ordered
     assert ordered("9", "10 12") == ("10 12", "9")
     assert ordered("10 12", "9") == ("10 12", "9")
     with pytest.raises(ValueError):
@@ -135,7 +135,7 @@ def test_a_pair_is_stored_in_byte_order():
 
 
 def test_a_bad_row_never_goes_into_the_table():
-    from scripts.subject_answers import check_row
+    from torko.enrich.subjects.subject_answers import check_row
     good = {"name_ids_a": "3 5", "name_ids_b": "9", "question": "join", "decision": "same", "confidence": "high"}
     assert check_row(good) == []
     assert check_row(dict(good, name_ids_a="5 3"))                  # not sorted
@@ -148,7 +148,7 @@ def test_a_bad_row_never_goes_into_the_table():
 
 
 def test_a_different_answer_wins_over_a_same_answer_of_the_same_pair():
-    from scripts.subject_answers import decisions
+    from torko.enrich.subjects.subject_answers import decisions
     rows = [{"name_ids_a": "1", "name_ids_b": "2", "decision": "same"},
             {"name_ids_a": "1", "name_ids_b": "2", "decision": "different"},
             {"name_ids_a": "1", "name_ids_b": "2", "decision": "same"},
@@ -164,7 +164,7 @@ def test_each_subject_prompt_has_the_rules_and_the_answer_format():
 
 
 def test_a_full_label_answer_in_the_order_of_the_request_passes_and_is_cleaned():
-    from scripts.subject_label_ask import check_labels
+    from torko.enrich.subjects.subject_label_ask import check_labels
     rows, problems = check_labels([{"subject": "S1", "label": "  Sugarcane  farmers' arrears "},
                                    {"subject": "S2", "label": "GST compensation to states"}], ["S1", "S2"])
     assert problems == [] and rows[0]["label"] == "Sugarcane farmers' arrears"
@@ -179,12 +179,12 @@ def test_a_full_label_answer_in_the_order_of_the_request_passes_and_is_cleaned()
     [{"subject": "S1", "label": "A\nB"}, {"subject": "S2", "label": "B"}],        # a line break
 ])
 def test_a_bad_label_answer_is_asked_again(answers):
-    from scripts.subject_label_ask import check_labels
+    from torko.enrich.subjects.subject_label_ask import check_labels
     assert check_labels(answers, ["S1", "S2"])[1]
 
 
 def test_the_label_prompt_has_the_rules_and_the_answer_format():
-    from scripts.subject_label_ask import LABEL_PROMPT, subject_block
+    from torko.enrich.subjects.subject_label_ask import LABEL_PROMPT, subject_block
     text = (PROMPTS / LABEL_PROMPT).read_text(encoding="utf-8")
     assert "## A good label" in text and "## The answer" in text and "`labels`" in text
     assert subject_block("S1", "Dues (3)") == "<<<SUBJECT S1>>>\nNames: Dues (3)\n<<<END S1>>>\n"
@@ -197,7 +197,7 @@ def test_read_done_reads_another_id_field(tmp_path):
 
 
 def test_a_bad_label_row_never_goes_into_the_table():
-    from scripts.subject_answers import check_label_row
+    from torko.enrich.subjects.subject_answers import check_label_row
     good = {"subject_key": "3 5", "label": "Civilian awards", "source": "llm"}
     assert check_label_row(good) == []
     assert check_label_row(dict(good, subject_key="5 3"))
@@ -208,7 +208,7 @@ def test_a_bad_label_row_never_goes_into_the_table():
 
 
 def test_the_newest_label_of_a_subject_wins():
-    from scripts.subject_answers import latest_labels
+    from torko.enrich.subjects.subject_answers import latest_labels
     rows = [{"subject_key": "1 2", "label": "Old", "source": "llm"}, {"subject_key": "3 4", "label": "X", "source": "llm"},
             {"subject_key": "1 2", "label": "New", "source": "llm_relabel"}]
     assert latest_labels(rows) == {"1 2": ("New", "llm_relabel"), "3 4": ("X", "llm")}

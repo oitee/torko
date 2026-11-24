@@ -1,4 +1,4 @@
-from debate_fetch import (
+from torko.ingest.debate_fetch import (
     _name_parts,
     _name_agreement,
     anchor_contradicts_label,

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "torko"
+version = "0.1.0"
+description = "Lok Sabha debate explorer: who spoke, what about, and where they stood."
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4==4.15.0",
+    "Flask==3.1.3",
+    "flask-cors==6.0.5",
+    "lxml==6.1.1",
+    "requests==2.34.2",
+    "SQLAlchemy==2.0.36",
+    "psycopg[binary]==3.2.13",
+    "gunicorn==23.0.0",
+    "swagger-ui-bundle==1.1.0",
+]
+
+[project.optional-dependencies]
+# The subject steps group names by their vectors.
+subjects = ["numpy"]
+dev = ["pytest==9.1.1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+# The repository root is on the path only for the shared test helpers (tests/pages_db.py).
+pythonpath = ["."]
+testpaths = ["tests"]

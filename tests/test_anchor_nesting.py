@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from debate_fetch import close_anchors, split_by_speaker
+from torko.ingest.debate_fetch import close_anchors, split_by_speaker
 
 DATA = Path(__file__).parent / "data"
 # Only the anchor code is in the roster. The labels SHRI X and SHRI Z match nobody,

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS models (
 
 
 -- speech_extractions: stage 3. At most one row for each speech: what an LLM
--- found in the speech. scripts/extract_entities.py writes the rows.
+-- found in the speech. src/torko/enrich/summaries/extract_entities.py writes the rows.
 --
 -- The unique key makes the script idempotent: a speech with a row is never sent
 -- again, whatever model made the row. model_id is metadata for review only.
@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS speech_extractions_model_idx ON speech_extractions (m
 
 
 -- entity_names: stage 5. One row for each distinct (norm_name, type).
--- scripts/link_entities.py links each name to one tag, or to no tag. One
+-- src/torko/enrich/tags/link_entities.py links each name to one tag, or to no tag. One
 -- decision serves every speech that holds the name.
 --
 -- norm_name is the name in lower case, with single spaces, without outer
@@ -77,8 +77,8 @@ CREATE INDEX IF NOT EXISTS entity_names_tag_linked_idx ON entity_names (tag_id) 
 
 
 -- speech_items: one row for each candidate subject of one speech. Stage 3
--- writes the LLM rows. scripts/add_candidates.py adds the other sources.
--- Stage 4 (scripts/judge_items.py) fills the judge columns, and stage 5 fills
+-- writes the LLM rows. src/torko/enrich/tags/add_candidates.py adds the other sources.
+-- Stage 4 (src/torko/enrich/tags/judge_items.py) fills the judge columns, and stage 5 fills
 -- entity_name_id.
 --
 -- source:
@@ -169,7 +169,7 @@ CREATE INDEX IF NOT EXISTS speech_items_tag_kept_idx ON speech_items (tag_id) WH
 --
 -- extraction_id is the primary key. When a new extraction replaces an old one,
 -- ON DELETE CASCADE drops the old vector. input_hash is the md5 of the summary.
--- scripts/embed_summaries.py embeds a summary again only when the hash changes.
+-- src/torko/enrich/summaries/embed_summaries.py embeds a summary again only when the hash changes.
 -- Summaries of 'rule-stub' are fixed texts and get no vector.
 --
 -- No vector index: one search compares one vector with a few thousand tag
@@ -190,8 +190,8 @@ CREATE INDEX IF NOT EXISTS speech_summary_embeddings_speech_idx ON speech_summar
 
 -- subjects: the specific subjects under the tags. A subject is a group of entity
 -- names that mean one specific subject, for example "Sugarcane farmers' arrears"
--- under the tag Arrears. scripts/subject_join.py makes the subjects, and
--- scripts/load_subjects.py writes these rows. A speech has a subject when one of
+-- under the tag Arrears. src/torko/enrich/subjects/subject_join.py makes the subjects, and
+-- src/torko/enrich/subjects/load_subjects.py writes these rows. A speech has a subject when one of
 -- its kept items has a name of that subject.
 --
 -- subject_key is the sorted list of entity name IDs, joined by spaces. It stays the
@@ -222,8 +222,8 @@ CREATE INDEX IF NOT EXISTS subject_names_subject_idx ON subject_names (subject_i
 
 
 -- subject_parents: the decision model's choice of a parent tag for each subject.
--- scripts/subject_parents.py writes these rows. The key is subject_key, not the
--- subject ID, so a decision stays when scripts/load_subjects.py loads the same
+-- src/torko/enrich/subjects/subject_parents.py writes these rows. The key is subject_key, not the
+-- subject ID, so a decision stays when src/torko/enrich/subjects/load_subjects.py loads the same
 -- subject again. A subject has a parent only when one tag gets at least the link
 -- probability. The options are the tags of the linked names of the subject and
 -- the tags nearest to the centre of its name vectors.
@@ -239,7 +239,7 @@ CREATE TABLE IF NOT EXISTS subject_parents (
     decided_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- tag_related: the related tags of each tag, ranked by lift. scripts/build_tag_related.py
+-- tag_related: the related tags of each tag, ranked by lift. src/torko/web/build_tag_related.py
 -- replaces every row. The query is slow, so the Tag page reads this table.
 -- shared is the number of speeches that carry both tags. expected is the number of shared
 -- speeches that chance alone gives: (speeches with the tag x speeches with the related tag)

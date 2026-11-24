@@ -10,9 +10,9 @@ The subject "Cyclone Ockhi" has 3 names and appears in more than 10 speeches of 
 
 | What | Where | Who writes it |
 |---|---|---|
-| The answer of the LLM for each candidate subject | `pipeline.new_tag_answers` | `scripts/build_new_tags.py ask` |
-| The decision of a person on each answer | `pipeline.new_tag_decisions` | `scripts/build_new_tags.py review-import` |
-| The description of each new tag | `pipeline.new_tag_descriptions` | `scripts/build_new_tags.py describe` |
+| The answer of the LLM for each candidate subject | `pipeline.new_tag_answers` | `src/torko/enrich/tags/build_new_tags.py ask` |
+| The decision of a person on each answer | `pipeline.new_tag_decisions` | `src/torko/enrich/tags/build_new_tags.py review-import` |
+| The description of each new tag | `pipeline.new_tag_descriptions` | `src/torko/enrich/tags/build_new_tags.py describe` |
 | The rules of the LLM | `prompts/new_tag_v1.md` (in git) | A person |
 | The raw answers of a run, and the review files | `runs/` (git ignores it) | The script |
 
@@ -25,15 +25,15 @@ A candidate is a subject with no parent tag, 10 or more speeches, and 3 or more 
 ```bash
 source .venv/bin/activate
 set -a && source .env && set +a
-python3 scripts/build_new_tags.py ask --dry-run          # count the candidates with no answer, call no model
-python3 scripts/build_new_tags.py ask --sample 50        # ask the LLM about 50 of them, store the answers
-python3 scripts/build_new_tags.py review-export          # write tags/new_tags/runs/review/open_<date>.tsv
-python3 scripts/build_new_tags.py review-import tags/new_tags/runs/review/open_<date>.tsv --dry-run
-python3 scripts/build_new_tags.py review-import tags/new_tags/runs/review/open_<date>.tsv
-python3 scripts/build_new_tags.py describe --dry-run     # count the new tags with no description
-python3 scripts/build_new_tags.py describe               # ask the LLM for the missing descriptions
-python3 scripts/build_new_tags.py check                  # build the list and print its problems, write nothing
-python3 scripts/load_tags.py --dry-run
+python -m torko.enrich.tags.build_new_tags ask --dry-run          # count the candidates with no answer, call no model
+python -m torko.enrich.tags.build_new_tags ask --sample 50        # ask the LLM about 50 of them, store the answers
+python -m torko.enrich.tags.build_new_tags review-export          # write tags/new_tags/runs/review/open_<date>.tsv
+python -m torko.enrich.tags.build_new_tags review-import tags/new_tags/runs/review/open_<date>.tsv --dry-run
+python -m torko.enrich.tags.build_new_tags review-import tags/new_tags/runs/review/open_<date>.tsv
+python -m torko.enrich.tags.build_new_tags describe --dry-run     # count the new tags with no description
+python -m torko.enrich.tags.build_new_tags describe               # ask the LLM for the missing descriptions
+python -m torko.enrich.tags.build_new_tags check                  # build the list and print its problems, write nothing
+python -m torko.enrich.tags.load_tags --dry-run
 ```
 
 `ask` sends 20 subjects in one call. For each subject, it sends the label, the counts, up to 10 names with their speech counts, and the 5 nearest tags. The code checks each answer. An `existing` tag must be one of the 5 nearest tags. A `new` tag needs a name, a type, and a domain of the fixed lists. A run of more than 500 subjects stops, unless `--max` allows more.
@@ -46,4 +46,4 @@ The tag list stops with a list of problems when a tag has no type, no domain, no
 
 `recheck` asks the LLM again about a sample of reviewed subjects and prints the agreement. It writes no table. Each subject sees the tag list of the date of its old answer, so a tag that its own review made is not among its options.
 
-`scripts/load_tags.py` loads the list as source `subjects_v1`, with status `reviewed`, because a manual review checked every row. After a load, embed the new tags (`scripts/embed_tags.py --task-type RETRIEVAL_DOCUMENT`), then run stage 5 (`scripts/link_entities.py`) and the parent step (`scripts/subject_parents.py`) again. Stage 5 asks again about each name with no tag when the tag list grows. One such run cost about $4.
+`src/torko/enrich/tags/load_tags.py` loads the list as source `subjects_v1`, with status `reviewed`, because a manual review checked every row. After a load, embed the new tags (`src/torko/enrich/tags/embed_tags.py --task-type RETRIEVAL_DOCUMENT`), then run stage 5 (`src/torko/enrich/tags/link_entities.py`) and the parent step (`src/torko/enrich/subjects/subject_parents.py`) again. Stage 5 asks again about each name with no tag when the tag list grows. One such run cost about $4.

@@ -1,7 +1,7 @@
 import pytest
 
-import debate_fetch
-from urdu_names import URDU_SPEAKER_NAMES, looks_urdu, urdu_label_to_name
+from torko.ingest import debate_fetch
+from torko.ingest.urdu_names import URDU_SPEAKER_NAMES, looks_urdu, urdu_label_to_name
 
 # (label as printed, romanised name, sansad_id verified via the constituency)
 REAL_LABELS = [

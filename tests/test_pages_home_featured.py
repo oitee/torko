@@ -1,7 +1,7 @@
 """The hand-checked content of the home page: each reference is checked against the database."""
 import json
 
-from pages.home_featured import FEATURED_FILE, contains, home_featured, load_featured, squash
+from torko.web.pages.home_featured import FEATURED_FILE, contains, home_featured, load_featured, squash
 from tests.pages_db import page_conn  # noqa: F401
 
 
@@ -45,7 +45,7 @@ def test_a_wrong_reference_is_left_out_and_named(page_conn, tmp_path):
 
 
 def test_the_seat_is_the_seat_of_the_newest_term_that_has_one():
-    from pages.home_featured import latest_seat
+    from torko.web.pages.home_featured import latest_seat
     rows = [(16, "Latur", "Maharashtra"), (18, None, None), (17, "Latur (SC)", "Maharashtra")]
     assert latest_seat(rows) == ("Latur (SC)", "Maharashtra")
     assert latest_seat([(18, None, None)]) == (None, None)
@@ -53,7 +53,7 @@ def test_the_seat_is_the_seat_of_the_newest_term_that_has_one():
 
 
 def test_each_quote_tag_gets_its_domain_and_its_subjects_one_time():
-    from pages.home_featured import quote_tags
+    from torko.web.pages.home_featured import quote_tags
     tags = [{"name": "Arrears", "slug": "arrears", "type": "topic",
              "why": [{"subject": "Wage arrears of MGNREGA workers"}, {"subject": "Wage arrears of MGNREGA workers"},
                      {"subject": None}]},

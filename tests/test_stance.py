@@ -1,6 +1,6 @@
 import pytest
 
-import stance as st
+from torko.enrich.stance import stance as st
 
 
 def pair(**kw):
@@ -64,7 +64,7 @@ class _RecordingConn:
 
 
 def test_store_takes_the_debate_key_from_the_pair_fields():
-    import scripts.judge_stances as js
+    from torko.enrich.stance import judge_stances as js
     conn = _RecordingConn()
     answer = {"stance_p": {"for": 0.9, "against": 0.05, "mixed": 0.03, "unclear": 0.02},
               "reasons_p": [0, 1, 0, 0], "on_bill_p": [0, 0, 0, 1, 0], "state_source": "speech", "tokens": 10}

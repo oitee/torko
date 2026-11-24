@@ -1,4 +1,4 @@
-from scripts.audit_sansad_floor import (
+from torko.ingest.audit_sansad_floor import (
     REASON_FOLD_COLLISION,
     REASON_NOT_PRINTED,
     REASON_ROLE_ONLY,

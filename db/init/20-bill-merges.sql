@@ -1,7 +1,7 @@
 -- The answers of the decision model on pairs of bill names that can be one bill. One table in the schema pipeline.
 -- The site does not read it. This file runs after 15-schemas.sql, so it creates the table in its schema by name.
 --
--- bill_merge_answers: one answer on one pair. scripts/merge_bills.py --judge writes the rows. --apply reads them
+-- bill_merge_answers: one answer on one pair. src/torko/enrich/bills/merge_bills.py --judge writes the rows. --apply reads them
 -- and sets bills.merged_into and bills.next_id. The rows with imported_from set came one time from an earlier file.
 --
 -- key_a, key_b    the bill_key of the two bills, as in app.bills.
@@ -31,4 +31,4 @@ CREATE TABLE IF NOT EXISTS pipeline.bill_merge_answers (
 
 CREATE INDEX IF NOT EXISTS bill_merge_answers_pair_idx ON pipeline.bill_merge_answers (key_a, key_b);
 
-COMMENT ON TABLE pipeline.bill_merge_answers IS 'kind: answer. Paid. Only takes new rows. The answer of the decision model on each pair of bill names that can be one bill. Step: scripts/merge_bills.py.';
+COMMENT ON TABLE pipeline.bill_merge_answers IS 'kind: answer. Paid. Only takes new rows. The answer of the decision model on each pair of bill names that can be one bill. Step: src/torko/enrich/bills/merge_bills.py.';

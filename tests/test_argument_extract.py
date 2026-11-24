@@ -1,4 +1,4 @@
-import argument_extract as ae
+from torko.enrich.arguments import argument_extract as ae
 
 SPEECH = "Sir, I oppose this Bill. It takes away the power of the States over their own police."
 

@@ -1,6 +1,6 @@
-from db_roster import load_db_roster
-from debate_fetch import _folded_key, _folded_lookup
-from legacy_hindi import ISFOC_MAP, decode_legacy_hindi
+from torko.db.db_roster import load_db_roster
+from torko.ingest.debate_fetch import _folded_key, _folded_lookup
+from torko.ingest.legacy_hindi import ISFOC_MAP, decode_legacy_hindi
 
 
 class TestSecondFont:

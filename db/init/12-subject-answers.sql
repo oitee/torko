@@ -1,13 +1,13 @@
 -- subject_pair_answers: the answers of the subject join step and the chain step. Each row says whether two groups of
--- entity names are one specific subject. scripts/subject_join.py asks the model and writes the rows.
--- scripts/subject_carry.py copies the answers of a group that only gained close names. The rows with
+-- entity names are one specific subject. src/torko/enrich/subjects/subject_join.py asks the model and writes the rows.
+-- src/torko/enrich/subjects/subject_carry.py copies the answers of a group that only gained close names. The rows with
 -- prompt_version 'job_folder' came one time from the answer files of an earlier flow (the column imported_from).
 --
 -- A group is keyed by its entity name IDs, sorted and joined by spaces, for example '122392' or '2316 2335 17643'.
 -- The two keys of a pair are in byte order (name_ids_a < name_ids_b), so each pair has one form only.
 --
 -- The table only takes new rows. No program changes or deletes a row. A pair with a row is not asked again.
--- When the rows of one pair disagree, the answer `different` wins (scripts/subject_answers.py).
+-- When the rows of one pair disagree, the answer `different` wins (src/torko/enrich/subjects/subject_answers.py).
 --
 -- question         join: a candidate pair of near groups. chain: a pair inside a chain of joined groups.
 -- confidence       high or low, from the LLM. NULL when the answer did not record it.

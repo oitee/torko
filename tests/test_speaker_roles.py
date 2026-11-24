@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from debate_fetch import (
+from torko.ingest.debate_fetch import (
     annotate_speakers,
     is_crowd_label,
     is_presiding_label,
@@ -181,7 +181,7 @@ _JOINT_SITTING_HTML = (
 
 
 def test_joint_sitting_deputy_chairman_is_its_own_office():
-    from debate_fetch_legacy import split_by_speaker_legacy
+    from torko.ingest.debate_fetch_legacy import split_by_speaker_legacy
 
     segs = split_by_speaker_legacy(_JOINT_SITTING_HTML, [], None)
     by_label = {s["speakerLabel"]: s for s in segs if s.get("speakerLabel")}
@@ -211,7 +211,7 @@ def test_every_emitted_role_code_exists_in_the_schema():
     )
     emitted = {
         code for code, _ in
-        [(c, p) for c, p in __import__("debate_fetch")._ROLE_CODES]
+        [(c, p) for c, p in __import__("torko.ingest.debate_fetch", fromlist=["_ROLE_CODES"])._ROLE_CODES]
     } | {"members_crowd"}
     assert emitted <= seeded, f"parser emits codes the table lacks: {emitted - seeded}"
 

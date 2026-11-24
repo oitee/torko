@@ -4,8 +4,8 @@ from datetime import date
 import pytest
 import requests
 
-from scripts import import_debates
-from scripts.import_debates import (
+from torko.ingest import import_debates
+from torko.ingest.import_debates import (
     parse_sansad_date,
     rebuild_payload,
     row_from_responses,

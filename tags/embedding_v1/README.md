@@ -10,10 +10,10 @@ Run from the repo root. The database must run, and `.env` must hold `GEMINI_API_
 
 ```bash
 set -a && source .env && set +a
-python3 scripts/load_tags.py
-python3 scripts/embed_tags.py --task-type SEMANTIC_SIMILARITY
-python3 scripts/embed_tags.py --task-type RETRIEVAL_DOCUMENT
-python3 scripts/tag_bakeoff.py
+python -m torko.enrich.tags.load_tags
+python -m torko.enrich.tags.embed_tags --task-type SEMANTIC_SIMILARITY
+python -m torko.enrich.tags.embed_tags --task-type RETRIEVAL_DOCUMENT
+python -m torko.enrich.tags.tag_bakeoff
 ```
 
 1. `load_tags.py` copies `tags/seed_tags_v1/results/seed_tags_v1.tsv` into the table `tags`. It calls no model and is safe to repeat. The option `--dry-run` prints the plan.

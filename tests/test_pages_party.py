@@ -1,6 +1,6 @@
 from collections import Counter
 
-import pages.party as p
+from torko.web.pages import party as p
 from tests.pages_db import page_conn  # noqa: F401
 
 

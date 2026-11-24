@@ -1,7 +1,7 @@
 """Tests of the trends page: pure helpers (offline) and the route on the real database."""
 import datetime
 
-from pages.trends import ROUTES, MIN_TAGGED, core_range, month_index, month_label, race_frames, trends_race, rate_per_1000, shape, trends_overview, trends_page, yearly_subjects
+from torko.web.pages.trends import ROUTES, MIN_TAGGED, core_range, month_index, month_label, race_frames, trends_race, rate_per_1000, shape, trends_overview, trends_page, yearly_subjects
 from tests.pages_db import page_conn  # noqa: F401
 
 D = datetime.date

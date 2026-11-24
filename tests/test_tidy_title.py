@@ -1,5 +1,5 @@
 """Debate titles as plain text: the source keeps HTML in about 8% of them."""
-from pages.common import tidy_title
+from torko.web.pages.common import tidy_title
 
 
 def test_superscripts_join_their_number():

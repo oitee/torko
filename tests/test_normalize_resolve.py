@@ -1,6 +1,6 @@
 import pytest
 
-from debate_fetch import (
+from torko.ingest.debate_fetch import (
     _normalize_name,
     annotate_speakers,
     build_speaker_index,

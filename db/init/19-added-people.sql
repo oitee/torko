@@ -1,5 +1,5 @@
 -- The people who speak in the Lok Sabha but are on no Lok Sabha member list. Three tables in the schema pipeline.
--- The site reads none of them. scripts/load_added_people.py reads them and writes app.persons and app.speakers.
+-- The site reads none of them. src/torko/identity/load_added_people.py reads them and writes app.persons and app.speakers.
 -- This file runs after 15-schemas.sql, so it creates each table in its schema by name.
 --
 -- Most of these people are ministers from the Rajya Sabha. The lists of data/person_sources/ come from sansad.in.
@@ -49,6 +49,6 @@ CREATE TABLE IF NOT EXISTS pipeline.added_people_seats (
     UNIQUE (name, term)
 );
 
-COMMENT ON TABLE pipeline.added_people IS 'kind: answer. A manual review. The people who speak but are on no Lok Sabha member list, to add to persons. Step: scripts/load_added_people.py.';
-COMMENT ON TABLE pipeline.rajya_sabha_links IS 'kind: answer. A manual review. The rows of the Rajya Sabha list that are a person of persons already. Step: scripts/load_added_people.py.';
-COMMENT ON TABLE pipeline.added_people_seats IS 'kind: answer. A manual review, from Wikipedia member lists, with a source link. The seat of an added person in a term. Step: scripts/load_added_people.py.';
+COMMENT ON TABLE pipeline.added_people IS 'kind: answer. A manual review. The people who speak but are on no Lok Sabha member list, to add to persons. Step: src/torko/identity/load_added_people.py.';
+COMMENT ON TABLE pipeline.rajya_sabha_links IS 'kind: answer. A manual review. The rows of the Rajya Sabha list that are a person of persons already. Step: src/torko/identity/load_added_people.py.';
+COMMENT ON TABLE pipeline.added_people_seats IS 'kind: answer. A manual review, from Wikipedia member lists, with a source link. The seat of an added person in a term. Step: src/torko/identity/load_added_people.py.';

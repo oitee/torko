@@ -1,4 +1,4 @@
-from scripts.load_tags import SOURCES, plan_load
+from torko.enrich.tags.load_tags import SOURCES, plan_load
 
 
 def row(tag, aliases=(), desc="d", typ="place"):

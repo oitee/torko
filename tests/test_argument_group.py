@@ -1,4 +1,4 @@
-import argument_group as ag
+from torko.enrich.arguments import argument_group as ag
 
 
 def test_close_points_sit_next_to_each_other():

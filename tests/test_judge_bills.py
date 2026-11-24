@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.judge_bills import KEEP_P, ROLES, keep, question_key, questions_for, role_p
+from torko.enrich.bills.judge_bills import KEEP_P, ROLES, keep, question_key, questions_for, role_p
 
 
 def test_one_choice_question_for_each_name():
@@ -57,7 +57,7 @@ class FakeConn:
 
 
 def test_a_kept_name_with_no_bill_row_gets_a_bill_of_the_debate_term(monkeypatch):
-    import scripts.judge_bills as jb
+    from torko.enrich.bills import judge_bills as jb
     calls = []
     monkeypatch.setattr(jb.be, "check_answer", lambda raw, body: ([{"printed": "Citizenship (Amendment) Bill, 2019",
                                                                      "bill_key": "citizenship-amendment-2019"}], []))

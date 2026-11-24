@@ -42,7 +42,7 @@ class TestDevanagariIsNumericEntities:
 
 class TestRoutingIsSafeToGrep:
     def test_the_anchor_tag_is_pure_ascii_so_a_regex_can_see_it(self):
-        from debate_fetch_legacy import MODERN_ANCHOR_RE, looks_legacy
+        from torko.ingest.debate_fetch_legacy import MODERN_ANCHOR_RE, looks_legacy
 
         modern = '<p><A name="225*1">HON. SPEAKER:</p>'
         legacy = '<p><A name="4444">MR. SPEAKER:</p>'
@@ -53,7 +53,7 @@ class TestRoutingIsSafeToGrep:
         assert looks_legacy(legacy)
 
     def test_routing_survives_entity_encoding(self):
-        from debate_fetch_legacy import looks_legacy
+        from torko.ingest.debate_fetch_legacy import looks_legacy
 
         page = '<p><A name="225*1">' + _ENTITY_ENCODED + "</p>"
         assert not looks_legacy(page)

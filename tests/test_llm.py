@@ -1,6 +1,6 @@
 import pytest
 
-import llm
+from torko.llm import client as llm
 
 
 class _Resp:

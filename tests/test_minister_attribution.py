@@ -1,5 +1,5 @@
-from debate_fetch import _folded_key, is_crowd_label, is_presiding_label
-from label_attribution import build_unique_index, resolve_label_to_person
+from torko.ingest.debate_fetch import _folded_key, is_crowd_label, is_presiding_label
+from torko.identity.label_attribution import build_unique_index, resolve_label_to_person
 
 # pid -> canonical roster name. Two Chandra Shekhars on purpose (a real ceiling).
 ROSTER = {

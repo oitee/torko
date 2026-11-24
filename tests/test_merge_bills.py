@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.merge_bills import blocked, groups, join_input, next_links, number_marks, pick_kept
+from torko.enrich.bills.merge_bills import blocked, groups, join_input, next_links, number_marks, pick_kept
 
 
 def b(name, year=2009, ordinal=None, loksabha=15):
@@ -79,7 +79,7 @@ def test_no_link_across_a_gap_a_year_or_two_candidates():
 
 def test_a_bill_is_joined_when_its_join_is_missing_or_its_summaries_changed():
     from types import SimpleNamespace as Row
-    from scripts.merge_bills import bills_to_join, input_hash
+    from torko.enrich.bills.merge_bills import bills_to_join, input_hash
     found = {1: ["a", "b"], 2: ["a", "b"], 3: ["a", "b", "c"], 4: ["a"]}
     joined = input_hash(join_input("Bill", 2019, ["a", "b"]))
     bills = [Row(id=1, name="Bill", year=2019, summary_model_id=5, summary_input_sha256=joined),
@@ -90,14 +90,14 @@ def test_a_bill_is_joined_when_its_join_is_missing_or_its_summaries_changed():
 
 
 def test_apply_stops_when_the_table_has_no_answers():
-    from scripts.merge_bills import check_merges_exist
+    from torko.enrich.bills.merge_bills import check_merges_exist
     with pytest.raises(SystemExit, match="no rows"):
         check_merges_exist([])
     check_merges_exist([{"decision": "apart"}])
 
 
 def test_a_pair_with_an_answer_in_the_other_order_is_not_asked_again():
-    from scripts.merge_bills import answered_pairs
+    from torko.enrich.bills.merge_bills import answered_pairs
     rows = [{"key_a": "b-2009", "key_b": "a-2009", "judged_by": "dm m1"},
             {"key_a": "c-2009", "key_b": "d-2009", "judged_by": "dm m0"}]
     done = answered_pairs(rows, "dm m1")

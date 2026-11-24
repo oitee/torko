@@ -1,4 +1,4 @@
-from speech_stitch import BRIDGE_MAX_WORDS, stitch_turns
+from torko.ingest.speech_stitch import BRIDGE_MAX_WORDS, stitch_turns
 
 
 def T(seq, person_id=None, role_kind=None, word_count=100):

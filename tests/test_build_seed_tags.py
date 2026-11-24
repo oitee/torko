@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.build_seed_tags import apply_edit, assemble, check_cover, finish, pack_merge_input, split_chunks
+from torko.enrich.tags.build_seed_tags import apply_edit, assemble, check_cover, finish, pack_merge_input, split_chunks
 
 
 def group(tag, aliases=(), typ="topic", domain="Energy"):
@@ -129,7 +129,7 @@ def test_rename_to_the_name_of_another_group_stops_the_build():
 
 # ---------- the checks of the LLM answers ----------
 
-from scripts.build_seed_tags import ROOT, check_classified, check_merged, domains_of  # noqa: E402
+from torko.enrich.tags.build_seed_tags import ROOT, check_classified, check_merged, domains_of  # noqa: E402
 
 DOMAINS = {"Railways", "Education"}
 

@@ -58,7 +58,7 @@ web/dist/
 .vite/
 web/.vite/
 tags/search_eval/results/
-scripts/refresh_cache.py
+src/torko/web/refresh_cache.py
 tests/test_refresh_cache.py
 
 # prebuilt API answers: scripts/build_snapshots.py builds them from the database of each machine
@@ -66,3 +66,6 @@ tests/test_refresh_cache.py
 
 # Runs of scripts/build_seed_tags.py: keywords from the database and LLM answers. The tag list in use is results/seed_tags_v1.tsv.
 tags/seed_tags_v1/runs/
+
+# the build record of the editable install of the package
+*.egg-info/

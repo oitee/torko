@@ -2,7 +2,7 @@
 --
 -- A turn is one unbroken block of text under one speaker label. A speech is a
 -- span of one member's turns across short interruptions. speech_stitch.py
--- holds the rule. scripts/populate_turns.py and scripts/populate_speeches.py
+-- holds the rule. src/torko/ingest/populate_turns.py and src/torko/ingest/populate_speeches.py
 -- fill these tables.
 
 -- speeches: one row for each speech.
@@ -58,8 +58,8 @@ CREATE INDEX IF NOT EXISTS speeches_person_idx ON speeches (person_id);
 --   NULL           the parser wrote the text from debates.raw_html (almost every turn).
 --   'repair-llm'   an LLM repaired garbled old-font Hindi in the text.
 --   'repair-dict'  a program of dictionary and rules repaired garbled old-font Hindi.
--- scripts/apply_turn_text_repairs.py sets the repair values from
--- data/turn_text_repairs.tsv. scripts/populate_turns.py writes new rows with
+-- src/torko/ingest/apply_turn_text_repairs.py sets the repair values from
+-- data/turn_text_repairs.tsv. src/torko/ingest/populate_turns.py writes new rows with
 -- NULL, so a rebuild must run the repair script again.
 --
 -- speech_id links the turn to its speech. It is NULL for chair turns, crowd

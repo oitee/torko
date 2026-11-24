@@ -1,5 +1,5 @@
 """The rules of best-match search: the phrase rule, the join of two lists, and the fall back to word results."""
-from pages import search_rank as R
+from torko.web.pages import search_rank as R
 from tests.pages_db import page_conn  # noqa: F401
 
 
@@ -51,7 +51,7 @@ def test_a_failed_model_call_gives_no_vector_and_no_error(monkeypatch):
 
 
 def test_word_results_stay_and_nginx_does_not_store_them_when_the_model_call_fails(page_conn, monkeypatch):
-    import server
+    from torko.web import server
     monkeypatch.setattr(R, "embed_query", lambda _: (_ for _ in ()).throw(TimeoutError("down")))
     with server.app.test_client() as c:
         resp = c.get("/api/speeches?q=unusedsearchtextforthistest latur&per_page=1")

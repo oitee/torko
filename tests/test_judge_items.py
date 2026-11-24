@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.judge_items import (ROLES, USES, RunGuard, Thresholds, batches, gate_rates, judged_by, judgement, keep,
+from torko.enrich.tags.judge_items import (ROLES, USES, RunGuard, Thresholds, batches, gate_rates, judged_by, judgement, keep,
                                  p_keep, questions_for, read_item, read_marks, summary_state)
 
 

@@ -7,13 +7,13 @@ import csv
 
 import pytest
 
-import party_history as ph
-from scripts.load_party_history import read_manual_states, read_state_names
+from torko.identity import party_history as ph
+from torko.identity.load_party_history import read_manual_states, read_state_names
 
 
 @pytest.fixture(scope="module")
 def tables():
-    from db import get_engine
+    from torko.db.engine import get_engine
     try:
         conn = get_engine().connect()
     except Exception as exc:  # no database on this machine
@@ -53,7 +53,7 @@ def test_every_source_spelling_has_a_fixed_name(spellings):
     import glob
     import json
 
-    from scripts.load_party_history import TSV
+    from torko.identity.load_party_history import TSV
 
     with open(TSV, encoding="utf-8", newline="") as f:
         used = {r["state"] for r in csv.DictReader(f, delimiter="\t") if r["state"]}
@@ -70,7 +70,7 @@ def test_each_fixed_name_maps_to_itself(spellings):
 
 
 def test_state_tag_ids_reads_tag_names_through_the_map_and_drops_ties():
-    from scripts.load_party_history import state_tag_ids
+    from torko.identity.load_party_history import state_tag_ids
 
     spellings = {"Pondicherry": "Puducherry", "Puducherry": "Puducherry", "Delhi": "Delhi", "Goa": "Goa"}
     tags = [(1, "Pondicherry"), (2, "Delhi"), (3, "Delhi"), (4, "Goa")]
@@ -78,7 +78,7 @@ def test_state_tag_ids_reads_tag_names_through_the_map_and_drops_ties():
 
 
 def test_state_id_of():
-    from scripts.load_party_history import state_id_of
+    from torko.identity.load_party_history import state_id_of
 
     spellings, ids = {"Orissa": "Odisha", "Odisha": "Odisha", "Nominated": ""}, {"Odisha": 7}
     assert state_id_of("Orissa ", spellings, ids, "x") == 7

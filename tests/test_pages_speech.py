@@ -1,4 +1,4 @@
-from pages.speech import clean_layout, group_reasons, speech_page, split_title
+from torko.web.pages.speech import clean_layout, group_reasons, speech_page, split_title
 from tests.pages_db import page_conn  # noqa: F401
 
 
@@ -32,7 +32,7 @@ def test_speech_unknown(page_conn):
 
 
 def test_mention_places_offsets():
-    from pages.speech import mention_places
+    from torko.web.pages.speech import mention_places
     turns = [{"seq": 4, "own": True, "text": "Wages  rise. The wages fall."}, {"seq": 5, "own": False, "text": "wages"}]
     got = mention_places("wages", turns)
     assert got == [{"seq": 4, "start": 0, "end": 5}, {"seq": 4, "start": 17, "end": 22}]

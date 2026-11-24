@@ -1,5 +1,5 @@
-import pages.parties as parties
-import pages.places as places
+from torko.web.pages import parties as parties
+from torko.web.pages import places as places
 from tests.pages_db import page_conn  # noqa: F401
 
 
@@ -73,6 +73,6 @@ def test_area_cell():
 
 
 def test_speech_tags_cte_puts_the_condition_on_the_stored_rows():
-    from pages.common import SPEECH_TAGS_CTE, speech_tags_cte
+    from torko.web.pages.common import SPEECH_TAGS_CTE, speech_tags_cte
     assert "WHERE" not in SPEECH_TAGS_CTE
     assert "FROM speech_tags_mv si WHERE si.speech_id = :s\n" in speech_tags_cte("si.speech_id = :s")

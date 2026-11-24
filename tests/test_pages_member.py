@@ -1,7 +1,7 @@
 import datetime as dt
 
-import pages.member as m
-from pages.common import speech_tags_cte
+from torko.web.pages import member as m
+from torko.web.pages.common import speech_tags_cte
 from tests.pages_db import page_conn  # noqa: F401
 
 

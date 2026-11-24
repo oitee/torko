@@ -11,10 +11,10 @@ The candidates came from several ways, and no way gave its own order to the revi
 ## Run
 
 ```bash
-python3 scripts/search_eval.py pool
-python3 scripts/search_eval.py pool-top
-python3 scripts/search_eval.py combine
-python3 scripts/search_eval.py score --method words
+python -m torko.evals.search_eval pool
+python -m torko.evals.search_eval pool-top
+python -m torko.evals.search_eval combine
+python -m torko.evals.search_eval score --method words
 ```
 
 The score is recall at 10: the known speeches in the top 10 results, over the smaller of 10 and the number of known speeches.

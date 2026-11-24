@@ -1,7 +1,7 @@
 """Flask sends the one HTML file of the public site for every page address (web/dist/index.html)."""
 import pytest
 
-import server
+from torko.web import server
 
 INDEX = "<!doctype html><div id=root></div>"
 

@@ -1,4 +1,4 @@
-from scripts.refresh_speech_tags import refresh
+from torko.web.refresh_speech_tags import refresh
 
 
 class FakeConn:

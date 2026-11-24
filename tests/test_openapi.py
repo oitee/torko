@@ -1,6 +1,6 @@
 from flask import Flask
 
-import openapi
+from torko.web import openapi
 
 
 def make_app():

@@ -40,7 +40,7 @@ cd web && npm install
 During development, run Flask and Vite at the same time. Flask sends the data on port 5050. Vite shows the site on port 5173 and sends each `/api/` call on to Flask.
 
 ```bash
-python3 server.py
+python -m torko.web.server
 ```
 
 ```bash

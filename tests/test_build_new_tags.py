@@ -1,4 +1,4 @@
-from scripts.build_new_tags import (check_answers, check_decision, check_descriptions, check_domains, check_names,
+from torko.enrich.tags.build_new_tags import (check_answers, check_decision, check_descriptions, check_domains, check_names,
                                     new_tags, review_rows, subject_id)
 
 
@@ -110,8 +110,8 @@ def test_each_tag_of_a_description_request_needs_one_description():
 
 def test_the_loader_stops_when_the_tables_hold_no_new_tag(monkeypatch):
     import pytest
-    import scripts.build_new_tags as b
-    from scripts.load_tags import subject_tags
+    from torko.enrich.tags import build_new_tags as b
+    from torko.enrich.tags.load_tags import subject_tags
     monkeypatch.setattr(b, "tag_list", lambda conn: ([], []))
     with pytest.raises(SystemExit, match="holds no new tag"):
         subject_tags(None)

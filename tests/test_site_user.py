@@ -37,9 +37,9 @@ def site_engine():
 @pytest.fixture
 def client(site_engine, monkeypatch):
     """The Flask app with each connection made as torko_web, and with empty caches."""
-    import pages_api
-    import server
-    from pages import common
+    from torko.web import pages_api
+    from torko.web import server
+    from torko.web.pages import common
     monkeypatch.setenv("DATABASE_URL", str(site_engine.url.render_as_string(hide_password=False)))
     monkeypatch.setattr(pages_api, "_engine", None)
     monkeypatch.setattr(common, "_cache", {})
@@ -67,8 +67,8 @@ def test_the_site_user_cannot_change_a_site_table(site_engine):
 
 def sample_keys(client):
     """One real key for each address argument. Some keys come from the API itself, as the site reads them."""
-    from db import get_engine
-    from pages.common import slug
+    from torko.db.engine import get_engine
+    from torko.web.pages.common import slug
     with get_engine().connect() as conn:
         member = conn.execute(text("""SELECT person_id FROM app.speeches WHERE person_id IS NOT NULL
             GROUP BY 1 ORDER BY count(*) DESC LIMIT 1""")).scalar()
@@ -99,7 +99,7 @@ def walk(value):
 
 
 def test_each_api_route_answers_as_the_site_user(client):
-    import server
+    from torko.web import server
     k = sample_keys(client)
     calls = {
         "/api/bill/<int:bill_id>": f"/api/bill/{k['bill_id']}",
@@ -137,14 +137,14 @@ def test_each_api_route_answers_as_the_site_user(client):
 
 def test_the_method_example_leaves_out_the_dropped_subjects_for_the_site_user(site_engine, caplog):
     """The site builds the Method page only when its file is absent. It cannot read the dropped subjects then."""
-    from db import get_engine
-    from pages.method import subjects_example
+    from torko.db.engine import get_engine
+    from torko.web.pages.method import subjects_example
     with get_engine().connect() as conn:
         full = subjects_example(conn)
     assert full["dropped_included"] is True
     assert any(not i["kept"] for i in full["items"])
     with site_engine.connect() as conn:
-        with caplog.at_level("WARNING", logger="pages.method"):
+        with caplog.at_level("WARNING", logger="torko.web.pages.method"):
             site = subjects_example(conn)
     assert site["dropped_included"] is False
     assert all(i["kept"] for i in site["items"])

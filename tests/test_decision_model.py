@@ -1,6 +1,6 @@
 import pytest
 
-from decision_model import (DecisionError, choice_probabilities, looks_too_long, noul_probability, score_probabilities,
+from torko.llm.decision_model import (DecisionError, choice_probabilities, looks_too_long, noul_probability, score_probabilities,
                             score_q, sum_is_off)
 
 LEVELS = ["0 not a subject", "1 passing", "2 supporting", "3 central"]
@@ -83,7 +83,7 @@ class FakeResponse:
 def test_a_timeout_is_retried_and_does_not_stop_the_run(monkeypatch):
     import requests
 
-    import decision_model
+    from torko.llm import decision_model
     calls = []
 
     def post(*args, **kwargs):
@@ -101,7 +101,7 @@ def test_a_timeout_is_retried_and_does_not_stop_the_run(monkeypatch):
 def test_a_connection_that_never_comes_back_is_a_decision_error(monkeypatch):
     import requests
 
-    import decision_model
+    from torko.llm import decision_model
 
     def post(*args, **kwargs):
         raise requests.ConnectionError("reset")

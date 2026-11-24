@@ -1,6 +1,6 @@
 import random
 
-from scripts.extract_entities import MAX_OTHERS, MAX_TOPICS, SCHEMA, check_answer, pick, review_markdown
+from torko.enrich.summaries.extract_entities import MAX_OTHERS, MAX_TOPICS, SCHEMA, check_answer, pick, review_markdown
 
 
 def item(name, salience=3, type_=None):
@@ -85,7 +85,7 @@ def test_review_file_has_two_tables_and_an_empty_review_line_per_speech():
 
 
 def test_an_existing_result_is_never_overwritten(tmp_path):
-    from scripts.extract_entities import free_stem
+    from torko.enrich.summaries.extract_entities import free_stem
     assert free_stem(tmp_path, "2019_seed1") == "2019_seed1"
     (tmp_path / "2019_seed1.md").write_text("reviewed")
     (tmp_path / "2019_seed1_2.jsonl").write_text("")
@@ -93,7 +93,7 @@ def test_an_existing_result_is_never_overwritten(tmp_path):
 
 
 def test_plan_skips_done_speeches_and_holds_stale_ones_back_unless_asked():
-    from scripts.extract_entities import plan
+    from torko.enrich.summaries.extract_entities import plan
     existing = {1: "new", 2: "old"}
     assert plan([1, 2, 3], existing, "new", redo_stale=False) == ([3], [1], [2])
     assert plan([1, 2, 3], existing, "new", redo_stale=True) == ([3, 2], [1], [2])
@@ -101,14 +101,14 @@ def test_plan_skips_done_speeches_and_holds_stale_ones_back_unless_asked():
 
 
 def test_force_extracts_again_every_speech_also_the_done_ones():
-    from scripts.extract_entities import plan
+    from torko.enrich.summaries.extract_entities import plan
     existing = {1: "new", 2: "old"}
     assert plan([1, 2, 3], existing, "new", redo_stale=False, force=True) == ([3, 2, 1], [1], [2])
     assert plan([1, 2, 3], existing, "new", redo_stale=True, force=True) == ([3, 2, 1], [1], [2])
 
 
 def test_plan_never_counts_a_rule_stub_as_stale():
-    from scripts.extract_entities import plan
+    from torko.enrich.summaries.extract_entities import plan
     existing = {1: "new", 2: "old", 3: "old"}
     stubs = frozenset({3})
     assert plan([1, 2, 3, 4], existing, "new", redo_stale=True, stubs=stubs) == ([4, 2], [1, 3], [2])
@@ -117,7 +117,7 @@ def test_plan_never_counts_a_rule_stub_as_stale():
 
 
 def test_mention_found_ignores_spaces_zero_width_characters_and_case():
-    from scripts.extract_entities import mention_found
+    from torko.enrich.summaries.extract_entities import mention_found
     speech = "रेल मंत्री जी, चाणस्‍मा से राधनपुर तक NEW Railway line"
     assert mention_found("चाणस् ‍ मा", speech)
     assert mention_found("new  railway", speech)
@@ -125,7 +125,7 @@ def test_mention_found_ignores_spaces_zero_width_characters_and_case():
 
 
 def test_mention_checks_mark_each_item_and_warn_about_long_mentions():
-    from scripts.extract_entities import add_mention_checks
+    from torko.enrich.summaries.extract_entities import add_mention_checks
     clean = {"topics": [{"name": "Rail", "mention": "railway line"}],
              "other_entities": [{"name": "Goa", "mention": "one two three four five six seven eight nine"}]}
     warnings = []
@@ -135,19 +135,19 @@ def test_mention_checks_mark_each_item_and_warn_about_long_mentions():
 
 
 def test_scope_filter_uses_the_term_or_the_year():
-    from scripts.extract_entities import scope_filter
+    from torko.enrich.summaries.extract_entities import scope_filter
     assert scope_filter(None, 17) == ("d.loksabha = :term", {"term": 17})
     sql, params = scope_filter(2019, None)
     assert "make_date(:y, 1, 1)" in sql and params == {"y": 2019}
 
 
 def test_estimate_counts_text_prompt_and_output_tokens():
-    from scripts.extract_entities import estimate
+    from torko.enrich.summaries.extract_entities import estimate
     assert estimate(1000, 2) == {"input": 3500, "output": 940}
 
 
 def test_prompt_versions_are_found_by_file_name_and_sorted_by_number(tmp_path):
-    from scripts.extract_entities import prompt_versions
+    from torko.enrich.summaries.extract_entities import prompt_versions
     for name in ("extract_v2.md", "extract_v10.md", "extract_v1.md", "extract_v1_draft.md", "notes.md"):
         (tmp_path / name).write_text("x")
     versions = prompt_versions(tmp_path)
@@ -156,5 +156,5 @@ def test_prompt_versions_are_found_by_file_name_and_sorted_by_number(tmp_path):
 
 
 def test_scope_filter_with_no_term_and_no_year_takes_every_term():
-    from scripts.extract_entities import scope_filter
+    from torko.enrich.summaries.extract_entities import scope_filter
     assert scope_filter(None, None) == ("TRUE", {})

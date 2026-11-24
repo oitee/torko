@@ -4,7 +4,7 @@ import pytest
 
 @pytest.fixture(scope="module")
 def page_conn():
-    from pages.common import engine
+    from torko.web.pages.common import engine
     try:
         conn = engine().connect()
     except Exception as exc:  # no database on this machine

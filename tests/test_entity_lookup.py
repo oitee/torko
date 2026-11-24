@@ -1,5 +1,5 @@
-from entity_lookup import Entity, EntityDictionary, normalise, parse_counted
-from scripts.extract_entities import mention_key
+from torko.enrich.tags.entity_lookup import Entity, EntityDictionary, normalise, parse_counted
+from torko.enrich.summaries.extract_entities import mention_key
 
 
 def make(*entities):
@@ -131,7 +131,7 @@ def test_a_spelling_variant_of_a_name_that_the_speech_has_is_skipped():
 
 
 def test_spelling_variants_have_the_same_key():
-    from entity_lookup import spelling_key
+    from torko.enrich.tags.entity_lookup import spelling_key
     assert spelling_key("Insolvency and Bankruptcy Code 2016") == spelling_key("Insolvency and Bankruptcy Code, 2016")
     assert spelling_key("Siddharthnagar") == spelling_key("Siddharth Nagar")
     assert spelling_key("Rae Bareli") == spelling_key("Raebareli")
@@ -139,7 +139,7 @@ def test_spelling_variants_have_the_same_key():
 
 
 def test_names_that_differ_in_a_digit_have_different_keys():
-    from entity_lookup import spelling_key
+    from torko.enrich.tags.entity_lookup import spelling_key
     assert spelling_key("Article 21") != spelling_key("Article 12")
     assert spelling_key("Article 21") != spelling_key("Article 2 1")
     assert spelling_key("Article 48") != spelling_key("Article 48A")
@@ -147,13 +147,13 @@ def test_names_that_differ_in_a_digit_have_different_keys():
 
 
 def test_hindi_names_keep_their_letters_in_the_key():
-    from entity_lookup import spelling_key
+    from torko.enrich.tags.entity_lookup import spelling_key
     assert spelling_key("किसान") != spelling_key("जवान")
     assert spelling_key("लोक सभा") == spelling_key("लोकसभा")
 
 
 def test_the_words_of_a_mention_end_at_punctuation_and_spaces():
-    from entity_lookup import office_word_tokens
+    from torko.enrich.tags.entity_lookup import office_word_tokens
     assert office_word_tokens("PM, Modi-ji") == ["pm", "modi", "ji"]
     assert office_word_tokens("प्रधानमंत्री जी") == ["प्रधानमंत्री", "जी"]
 

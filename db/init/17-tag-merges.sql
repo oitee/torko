@@ -2,7 +2,7 @@
 -- This file runs after 15-schemas.sql, so it creates each table in its schema by name.
 --
 -- tag_pair_answers: the mark of a model on one pair of tags that split the vote of the link step (stage 5).
--- scripts/split_vote_pairs.py finds the pairs, asks the LLM, and writes the rows. The rows with prompt_version
+-- src/torko/enrich/tags/split_vote_pairs.py finds the pairs, asks the LLM, and writes the rows. The rows with prompt_version
 -- 'job_folder' came one time from the mark files of an earlier flow (the column imported_from).
 --
 -- tag_a, tag_b    the two tag names, in byte order (tag_a < tag_b), so each pair has one form only.
@@ -33,9 +33,9 @@ CREATE TABLE IF NOT EXISTS pipeline.tag_pair_answers (
 CREATE INDEX IF NOT EXISTS tag_pair_answers_pair_idx ON pipeline.tag_pair_answers (tag_a, tag_b);
 
 -- tag_merge_decisions: the decisions of a manual review on the merge marks. One row is one decision.
--- scripts/split_vote_pairs.py review-export writes the open merge marks to a file outside git. A person fills the file.
--- scripts/split_vote_pairs.py review-import stores each decision here. tag_merges.py reads the decisions, and
--- scripts/apply_tag_merges.py and scripts/load_tags.py apply them to the table tags.
+-- src/torko/enrich/tags/split_vote_pairs.py review-export writes the open merge marks to a file outside git. A person fills the file.
+-- src/torko/enrich/tags/split_vote_pairs.py review-import stores each decision here. tag_merges.py reads the decisions, and
+-- src/torko/enrich/tags/apply_tag_merges.py and src/torko/enrich/tags/load_tags.py apply them to the table tags.
 --
 -- decision   merge: tag_from goes into tag_into. no: the pair tag_from, tag_into stays two tags, in byte order.
 --            target: tag_into is the kept tag of its whole group of merges (a chain or a loop). tag_from is NULL.
@@ -61,5 +61,5 @@ CREATE TABLE IF NOT EXISTS pipeline.tag_merge_decisions (
     CHECK (decision <> 'target' OR new_type IS NULL)
 );
 
-COMMENT ON TABLE pipeline.tag_pair_answers IS 'kind: answer. Paid. Only takes new rows. The mark of the LLM on each pair of tags that split the vote of the link step. Step: scripts/split_vote_pairs.py.';
-COMMENT ON TABLE pipeline.tag_merge_decisions IS 'kind: answer. A manual review. Only takes new rows. The decision of a person on each merge mark, and the kept tag of each group of merges. Step: scripts/split_vote_pairs.py review-import.';
+COMMENT ON TABLE pipeline.tag_pair_answers IS 'kind: answer. Paid. Only takes new rows. The mark of the LLM on each pair of tags that split the vote of the link step. Step: src/torko/enrich/tags/split_vote_pairs.py.';
+COMMENT ON TABLE pipeline.tag_merge_decisions IS 'kind: answer. A manual review. Only takes new rows. The decision of a person on each merge mark, and the kept tag of each group of merges. Step: src/torko/enrich/tags/split_vote_pairs.py review-import.';

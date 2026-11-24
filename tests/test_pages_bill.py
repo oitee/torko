@@ -1,7 +1,7 @@
 import pytest
 
-from pages.bill import OTHERS, TOP_PARTIES, bill_page, reason_rows, split_one_member, member_stance, members_of, party_rows, sample_ids
-from pages.speeches import conditions, parse_args
+from torko.web.pages.bill import OTHERS, TOP_PARTIES, bill_page, reason_rows, split_one_member, member_stance, members_of, party_rows, sample_ids
+from torko.web.pages.speeches import conditions, parse_args
 from tests.pages_db import page_conn  # noqa: F401
 
 

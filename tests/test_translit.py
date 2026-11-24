@@ -1,4 +1,4 @@
-from translit import fold, has_devanagari, to_latin
+from torko.ingest.translit import fold, has_devanagari, to_latin
 
 
 class TestHasDevanagari:

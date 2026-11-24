@@ -2,7 +2,7 @@
 
 This folder holds the first tag list of Torko. Torko reads the debate transcripts of the Lok Sabha, the lower house of the Parliament of India. A tag is a label that a speech can carry, for example "Farmers".
 
-The file `results/seed_tags_v1.tsv` is the tag list. It came from the keywords that sansad.in gives to each debate. An LLM sorted the keywords and joined the keywords that mean the same thing. The script `scripts/build_seed_tags.py` did that work, with the two prompts in `prompts/`. The input files and the LLM answers of that first run are not kept. The git history holds them.
+The file `results/seed_tags_v1.tsv` is the tag list. It came from the keywords that sansad.in gives to each debate. An LLM sorted the keywords and joined the keywords that mean the same thing. The script `src/torko/enrich/tags/build_seed_tags.py` did that work, with the two prompts in `prompts/`. The input files and the LLM answers of that first run are not kept. The git history holds them.
 
 ## How to make a new list
 
@@ -10,11 +10,11 @@ The script can make a new list from the database. It reads the keywords, asks th
 
 ```bash
 source .venv/bin/activate && set -a && source .env && set +a
-python3 scripts/build_seed_tags.py keywords --run 2026-11            # database -> tags_raw.tsv, no model
-python3 scripts/build_seed_tags.py classify --run 2026-11 --dry-run  # the counts, no model
-python3 scripts/build_seed_tags.py classify --run 2026-11            # LLM: type, domain, description
-python3 scripts/build_seed_tags.py merge --run 2026-11               # LLM: join the keywords with the same meaning
-python3 scripts/build_seed_tags.py build --run 2026-11               # no model: seed_tags.tsv and the checks
+python -m torko.enrich.tags.build_seed_tags keywords --run 2026-11            # database -> tags_raw.tsv, no model
+python -m torko.enrich.tags.build_seed_tags classify --run 2026-11 --dry-run  # the counts, no model
+python -m torko.enrich.tags.build_seed_tags classify --run 2026-11            # LLM: type, domain, description
+python -m torko.enrich.tags.build_seed_tags merge --run 2026-11               # LLM: join the keywords with the same meaning
+python -m torko.enrich.tags.build_seed_tags build --run 2026-11               # no model: seed_tags.tsv and the checks
 ```
 
 - `keywords` takes each keyword that 2 or more debates carry.
@@ -28,7 +28,7 @@ The new list is `runs/<name>/seed_tags.tsv`. To use it, a person must compare it
 
 Each tag has a type, a domain, a one-line description, and aliases. An alias is another spelling or another name for the same tag. Types without a ministry (place, group, role, person) have the domain `-`.
 
-The script `scripts/load_tags.py` loads this file into the database table `tags`. It calls no model.
+The script `src/torko/enrich/tags/load_tags.py` loads this file into the database table `tags`. It calls no model.
 
 | File | Content |
 |---|---|

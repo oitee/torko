@@ -3,7 +3,7 @@ import pathlib
 
 import pytest
 
-import debate_fetch
+from torko.ingest import debate_fetch
 
 _ROSTER = pathlib.Path(__file__).parent / "data" / "persons_roster.tsv"
 

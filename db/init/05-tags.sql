@@ -2,7 +2,7 @@
 
 -- tags: one row for each tag, a subject in Torko's own list.
 --
--- scripts/load_tags.py loads the rows from the tag lists (SOURCES in that
+-- src/torko/enrich/tags/load_tags.py loads the rows from the tag lists (SOURCES in that
 -- script). Each list deletes and loads only the rows of its own source.
 -- source says where a tag came from, for example 'seed_v1' or 'places_v1'.
 -- status says whether a person checked it:
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS tags (
 -- another. So every search must filter on model and task_type.
 --
 -- input_hash is the md5 of input_text. When the text of a tag changes, the hash
--- changes, and scripts/embed_tags.py embeds the tag again.
+-- changes, and src/torko/enrich/tags/embed_tags.py embeds the tag again.
 --
 -- No vector index: a full scan of a few thousand rows takes milliseconds.
 CREATE TABLE IF NOT EXISTS tag_embeddings (

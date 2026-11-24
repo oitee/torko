@@ -1,4 +1,4 @@
-from scripts.subject_join import join_units, unit_line, weighted_pr
+from torko.enrich.subjects.subject_join import join_units, unit_line, weighted_pr
 
 
 def test_unit_line_shows_at_most_twelve_names():
@@ -33,7 +33,7 @@ def _r(a, b, decision, question="join", dist=None):
 
 
 def test_stored_answers_find_units_by_their_name_ids_and_skip_lost_units():
-    from scripts.subject_join import unit_key, unit_pairs
+    from torko.enrich.subjects.subject_join import unit_key, unit_pairs
     units = [[5, 3], [9], [7, 8]]
     assert unit_key(units[0]) == "3 5"
     rows = [_r("3 5", "9", "same", dist=0.1), _r("1 2", "7 8", "same")]
@@ -53,7 +53,7 @@ def test_a_cannot_link_between_other_subjects_does_not_matter():
 
 
 def test_the_final_label_prefers_an_llm_label_for_the_exact_name_set():
-    from scripts.subject_join import choose_final_label, name_key
+    from torko.enrich.subjects.subject_join import choose_final_label, name_key
     assert name_key("12 3 7") == "3 7 12"
     labels = {"3 7": ("Sugarcane farmers' arrears", "llm")}
     assert choose_final_label("3 7", 2, "Sugarcane farmers' dues", labels) == ("Sugarcane farmers' arrears", "llm")
@@ -62,14 +62,14 @@ def test_the_final_label_prefers_an_llm_label_for_the_exact_name_set():
 
 
 def test_job_files_name_the_output_file_relative_to_the_job_folder(tmp_path):
-    from scripts.subject_join import write_jobs
+    from torko.enrich.subjects.subject_join import write_jobs
     assert write_jobs(tmp_path, [("C1", "A: x\nB: y")], "PAIR") == 1
     lines = (tmp_path / "jobs" / "j0001.txt").read_text(encoding="utf-8").splitlines()
     assert lines[1] == "Write one JSON line per pair, in this order, to out/j0001.out.jsonl"
 
 
 def test_known_answers_read_the_table_rows_and_a_different_answer_wins():
-    from scripts.subject_join import known_answers
+    from torko.enrich.subjects.subject_join import known_answers
     units = [[5, 3], [9], [7, 8], [4]]
     rows = [_r("3 5", "9", "same"), _r("4", "7 8", "same"), _r("4", "7 8", "different", "chain"), _r("1 2", "9", "same")]
     assert known_answers(units, rows) == {frozenset((0, 1)): "same", frozenset((2, 3)): "different"}
@@ -77,14 +77,14 @@ def test_known_answers_read_the_table_rows_and_a_different_answer_wins():
 
 
 def test_chain_steps_skip_chain_answers_and_every_different_answer():
-    from scripts.subject_join import chain_answered
+    from torko.enrich.subjects.subject_join import chain_answered
     units = [[1], [2], [4, 3], [5]]
     rows = [_r("1", "3 4", "different"), _r("2", "3 4", "same", "chain"), _r("1", "5", "same"), _r("9", "10", "same", "chain")]
     assert chain_answered(units, rows) == {frozenset((0, 2)), frozenset((1, 2))}
 
 
 def test_each_different_answer_blocks_a_join_and_only_join_sames_join():
-    from scripts.subject_join import cannot_links, llm_same_pairs
+    from torko.enrich.subjects.subject_join import cannot_links, llm_same_pairs
     units = [[1], [2], [3]]
     rows = [_r("1", "2", "same", dist=0.05), _r("2", "3", "same", "chain"), _r("1", "3", "different", "chain"),
             _r("2", "3", "different")]
@@ -93,7 +93,7 @@ def test_each_different_answer_blocks_a_join_and_only_join_sames_join():
 
 
 def test_ask_skips_the_answered_pairs_in_a_fixed_order():
-    from scripts.subject_join import pending_pairs
+    from torko.enrich.subjects.subject_join import pending_pairs
     cand = [{"pair_id": f"P{i}", "unit_a": str(i), "unit_b": str(i + 1)} for i in range(10)]
     todo = pending_pairs(cand, {frozenset((0, 1)): "same"})
     assert len(todo) == 9 and "P0" not in {r["pair_id"] for r in todo}
@@ -101,7 +101,7 @@ def test_ask_skips_the_answered_pairs_in_a_fixed_order():
 
 
 def test_the_chain_step_asks_only_unjudged_pairs_inside_chains_of_three_or_more():
-    from scripts.subject_join import chain_pairs
+    from torko.enrich.subjects.subject_join import chain_pairs
     units = [[1], [2], [3], [4], [5]]
     info = {m: (f"n{m}", "topic", None) for m in range(1, 6)}
     rows = [_r("1", "2", "same", dist=0.05), _r("2", "3", "same", dist=0.06), _r("3", "4", "same", dist=0.07),
@@ -113,7 +113,7 @@ def test_the_chain_step_asks_only_unjudged_pairs_inside_chains_of_three_or_more(
 
 
 def test_a_chain_answer_becomes_a_table_row_with_no_distance():
-    from scripts.subject_join import answer_table_rows
+    from torko.enrich.subjects.subject_join import answer_table_rows
     rows = answer_table_rows([[1], [2]], {"C0_1": {"unit_a": "0", "unit_b": "1", "centre_distance": ""}},
                              {"C0_1": {"decision": "different", "confidence": "low"}}, "chain")
     assert rows == [{"name_ids_a": "1", "name_ids_b": "2", "question": "chain", "decision": "different",
@@ -121,7 +121,7 @@ def test_a_chain_answer_becomes_a_table_row_with_no_distance():
 
 
 def test_the_answers_of_ask_become_table_rows_keyed_by_name_ids():
-    from scripts.subject_join import answer_table_rows
+    from torko.enrich.subjects.subject_join import answer_table_rows
     units = [[5, 3], [9], [7]]
     cand = {"P1": {"unit_a": "1", "unit_b": "0", "centre_distance": "0.05"},
             "P2": {"unit_a": "1", "unit_b": "2", "centre_distance": "0.09"}}
@@ -132,7 +132,7 @@ def test_the_answers_of_ask_become_table_rows_keyed_by_name_ids():
 
 
 def test_ask_labels_asks_only_subjects_of_two_or_more_names_with_no_label_for_their_exact_names():
-    from scripts.subject_join import label_todo
+    from torko.enrich.subjects.subject_join import label_todo
     rows = [{"n_names": "2", "names": "Dues (5) | Arrears (3)", "name_ids": "7 3"},
             {"n_names": "2", "names": "Rail fare (4) | Train fare (2)", "name_ids": "5 9"},
             {"n_names": "1", "names": "Cheque bouncing (2)", "name_ids": "8"},

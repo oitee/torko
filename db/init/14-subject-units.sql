@@ -1,6 +1,6 @@
 -- subject_units: the units (groups of entity names) that made the subjects in use, one row for each unit.
--- scripts/load_subjects.py writes one full set of rows in the same transaction that loads the table subjects.
--- The next monthly run reads the newest set (scripts/subject_carry.py sort). It keeps the stored answers of a unit
+-- src/torko/enrich/subjects/load_subjects.py writes one full set of rows in the same transaction that loads the table subjects.
+-- The next monthly run reads the newest set (src/torko/enrich/subjects/subject_carry.py sort). It keeps the stored answers of a unit
 -- that only gained close names. The database cannot give the units again: the table subjects holds the names of each
 -- subject, but not the units inside it.
 --

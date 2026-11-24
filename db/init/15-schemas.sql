@@ -83,7 +83,7 @@ ALTER VIEW speaker_periods SET SCHEMA pipeline;
 
 -- The kept items of each speech, with only the columns that the site reads. The items that the check dropped, the
 -- judge answers, and the raw model output stay in pipeline.speech_items. The Method page shows the dropped items of
--- one sample speech: scripts/build_snapshots.py reads them from pipeline.speech_items when it builds that page.
+-- one sample speech: src/torko/web/build_snapshots.py reads them from pipeline.speech_items when it builds that page.
 CREATE VIEW app.speech_item_list AS
 SELECT id, speech_id, list, position, name, mention, mention_found, source, tag_id, entity_name_id
 FROM pipeline.speech_items
@@ -102,45 +102,45 @@ FROM pipeline.speech_extractions;
 -- ---------- the comments ----------
 
 COMMENT ON TABLE app.lok_sabhas IS 'kind: source. The terms of the Lok Sabha that the data covers, and their dates. Rows: db/init/02-members.sql.';
-COMMENT ON TABLE app.states IS 'kind: source. The states and their codes. Step: scripts/load_party_history.py.';
-COMMENT ON TABLE app.parties IS 'kind: source. The parties of the member lists. Step: scripts/load_roster.py and scripts/load_party_history.py.';
-COMMENT ON TABLE app.persons IS 'kind: source. One row for each member, from sansad.in. Step: scripts/load_roster.py. Some rows come from a manual review (scripts/load_added_people.py).';
-COMMENT ON TABLE app.speakers IS 'kind: source. The seat and the party of each member in each term. Step: scripts/load_roster.py and scripts/load_party_history.py.';
+COMMENT ON TABLE app.states IS 'kind: source. The states and their codes. Step: src/torko/identity/load_party_history.py.';
+COMMENT ON TABLE app.parties IS 'kind: source. The parties of the member lists. Step: src/torko/identity/load_roster.py and src/torko/identity/load_party_history.py.';
+COMMENT ON TABLE app.persons IS 'kind: source. One row for each member, from sansad.in. Step: src/torko/identity/load_roster.py. Some rows come from a manual review (src/torko/identity/load_added_people.py).';
+COMMENT ON TABLE app.speakers IS 'kind: source. The seat and the party of each member in each term. Step: src/torko/identity/load_roster.py and src/torko/identity/load_party_history.py.';
 COMMENT ON TABLE app.speaker_roles IS 'kind: source. The chair roles and their dates. Rows: db/init/02-members.sql.';
-COMMENT ON TABLE app.mpcode_aliases IS 'kind: built. The old member codes of sansad.in and their person. Step: scripts/populate_mpcode_aliases.py.';
-COMMENT ON TABLE app.debates IS 'kind: source. The debates as fetched from sansad.in, with the source HTML. Step: scripts/import_debates.py.';
-COMMENT ON TABLE app.speeches IS 'kind: built. The turns of one member in one run, grouped. Step: scripts/populate_speeches.py.';
-COMMENT ON TABLE app.turns IS 'kind: built. The speaking turns that the parser reads from debates. Step: scripts/populate_turns.py. The names also use the answers in pipeline.label_aliases, and data/turn_text_repairs.tsv.';
-COMMENT ON TABLE app.speech_search IS 'kind: built. The word index of each speech for the search. Step: scripts/build_speech_search.py.';
+COMMENT ON TABLE app.mpcode_aliases IS 'kind: built. The old member codes of sansad.in and their person. Step: src/torko/identity/populate_mpcode_aliases.py.';
+COMMENT ON TABLE app.debates IS 'kind: source. The debates as fetched from sansad.in, with the source HTML. Step: src/torko/ingest/import_debates.py.';
+COMMENT ON TABLE app.speeches IS 'kind: built. The turns of one member in one run, grouped. Step: src/torko/ingest/populate_speeches.py.';
+COMMENT ON TABLE app.turns IS 'kind: built. The speaking turns that the parser reads from debates. Step: src/torko/ingest/populate_turns.py. The names also use the answers in pipeline.label_aliases, and data/turn_text_repairs.tsv.';
+COMMENT ON TABLE app.speech_search IS 'kind: built. The word index of each speech for the search. Step: src/torko/web/build_speech_search.py.';
 COMMENT ON TABLE app.models IS 'kind: answer. The name of each model that wrote an answer. Step: llm.py adds a row at the first answer of a model.';
-COMMENT ON TABLE app.tags IS 'kind: answer. The tag list, from an LLM run and a manual review. Step: scripts/load_tags.py.';
-COMMENT ON TABLE app.tag_embeddings IS 'kind: answer. The vector of each tag. Each vector is a paid model call. Step: scripts/embed_tags.py.';
-COMMENT ON TABLE app.tag_related IS 'kind: built. The related tags of each tag. Step: scripts/build_tag_related.py.';
-COMMENT ON TABLE app.speech_summary_embeddings IS 'kind: answer. The vector of each speech summary. Each vector is a paid model call. Step: scripts/embed_summaries.py.';
-COMMENT ON TABLE app.subjects IS 'kind: built. The specific subjects under the tags. Step: scripts/load_subjects.py.';
-COMMENT ON TABLE app.subject_names IS 'kind: built. The entity names of each subject. Step: scripts/load_subjects.py.';
-COMMENT ON TABLE app.bills IS 'kind: answer. The bills that an LLM found in the debates. Step: scripts/extract_bills.py.';
-COMMENT ON TABLE app.debate_bills IS 'kind: answer. The bills of each debate. Step: scripts/extract_bills.py.';
-COMMENT ON TABLE app.speech_stances IS 'kind: answer. The stance of each speech on its bill. Step: scripts/judge_stances.py.';
-COMMENT ON TABLE app.speech_arguments IS 'kind: answer. The points of each speech for or against its bill. Step: scripts/extract_arguments.py.';
-COMMENT ON TABLE app.bill_arguments IS 'kind: answer. The reasons of each bill and side. Step: scripts/group_arguments.py.';
-COMMENT ON MATERIALIZED VIEW app.speech_tags_mv IS 'kind: built. The tags of each speech. Step: scripts/refresh_speech_tags.py.';
-COMMENT ON MATERIALIZED VIEW app.speech_party_mv IS 'kind: built. The party of the member of each speech at the debate date. Step: scripts/refresh_speech_tags.py.';
+COMMENT ON TABLE app.tags IS 'kind: answer. The tag list, from an LLM run and a manual review. Step: src/torko/enrich/tags/load_tags.py.';
+COMMENT ON TABLE app.tag_embeddings IS 'kind: answer. The vector of each tag. Each vector is a paid model call. Step: src/torko/enrich/tags/embed_tags.py.';
+COMMENT ON TABLE app.tag_related IS 'kind: built. The related tags of each tag. Step: src/torko/web/build_tag_related.py.';
+COMMENT ON TABLE app.speech_summary_embeddings IS 'kind: answer. The vector of each speech summary. Each vector is a paid model call. Step: src/torko/enrich/summaries/embed_summaries.py.';
+COMMENT ON TABLE app.subjects IS 'kind: built. The specific subjects under the tags. Step: src/torko/enrich/subjects/load_subjects.py.';
+COMMENT ON TABLE app.subject_names IS 'kind: built. The entity names of each subject. Step: src/torko/enrich/subjects/load_subjects.py.';
+COMMENT ON TABLE app.bills IS 'kind: answer. The bills that an LLM found in the debates. Step: src/torko/enrich/bills/extract_bills.py.';
+COMMENT ON TABLE app.debate_bills IS 'kind: answer. The bills of each debate. Step: src/torko/enrich/bills/extract_bills.py.';
+COMMENT ON TABLE app.speech_stances IS 'kind: answer. The stance of each speech on its bill. Step: src/torko/enrich/stance/judge_stances.py.';
+COMMENT ON TABLE app.speech_arguments IS 'kind: answer. The points of each speech for or against its bill. Step: src/torko/enrich/arguments/extract_arguments.py.';
+COMMENT ON TABLE app.bill_arguments IS 'kind: answer. The reasons of each bill and side. Step: src/torko/enrich/arguments/group_arguments.py.';
+COMMENT ON MATERIALIZED VIEW app.speech_tags_mv IS 'kind: built. The tags of each speech. Step: src/torko/web/refresh_speech_tags.py.';
+COMMENT ON MATERIALIZED VIEW app.speech_party_mv IS 'kind: built. The party of the member of each speech at the debate date. Step: src/torko/web/refresh_speech_tags.py.';
 
 COMMENT ON TABLE live.query_vectors IS 'kind: site state. The vector of each search text, so that a repeat search needs no model call. The site adds the rows.';
 
-COMMENT ON TABLE pipeline.speech_extractions IS 'kind: answer. The LLM summary, language, and raw output of each speech. Step: scripts/extract_entities.py.';
-COMMENT ON TABLE pipeline.speech_items IS 'kind: answer. The candidate items of each speech, with the judge answer and the link. Step: scripts/extract_entities.py, scripts/judge_items.py, scripts/link_entities.py.';
-COMMENT ON TABLE pipeline.entity_names IS 'kind: answer. Each distinct entity name, its vector, and its link to a tag. Step: scripts/link_entities.py.';
-COMMENT ON TABLE pipeline.label_aliases IS 'kind: answer. The person behind each printed speaker label. Only takes new rows. Step: scripts/label_aliases.py.';
-COMMENT ON TABLE pipeline.label_resolutions IS 'kind: answer. The raw answer of each label decision. Step: scripts/resolve_labels.py.';
-COMMENT ON TABLE pipeline.bill_extractions IS 'kind: answer. The raw LLM output of the bill step. Step: scripts/extract_bills.py.';
-COMMENT ON TABLE pipeline.argument_extractions IS 'kind: answer. The raw LLM output of the argument step. Step: scripts/extract_arguments.py.';
-COMMENT ON TABLE pipeline.argument_vectors IS 'kind: answer. The vector of each point of a speech. Each vector is a paid model call. Step: scripts/embed_arguments.py.';
-COMMENT ON TABLE pipeline.subject_pair_answers IS 'kind: answer. Paid. Only takes new rows. The join and chain answers of the subject step. Step: scripts/subject_join.py.';
-COMMENT ON TABLE pipeline.subject_labels IS 'kind: answer. Paid. Only takes new rows. The label of each subject. Step: scripts/subject_join.py.';
-COMMENT ON TABLE pipeline.subject_parents IS 'kind: answer. The parent tag of each subject. Step: scripts/subject_parents.py.';
-COMMENT ON TABLE pipeline.subject_units IS 'kind: built. Only takes new rows. The name groups behind the subjects in use. Step: scripts/load_subjects.py. A later run cannot build an old set again.';
+COMMENT ON TABLE pipeline.speech_extractions IS 'kind: answer. The LLM summary, language, and raw output of each speech. Step: src/torko/enrich/summaries/extract_entities.py.';
+COMMENT ON TABLE pipeline.speech_items IS 'kind: answer. The candidate items of each speech, with the judge answer and the link. Step: src/torko/enrich/summaries/extract_entities.py, src/torko/enrich/tags/judge_items.py, src/torko/enrich/tags/link_entities.py.';
+COMMENT ON TABLE pipeline.entity_names IS 'kind: answer. Each distinct entity name, its vector, and its link to a tag. Step: src/torko/enrich/tags/link_entities.py.';
+COMMENT ON TABLE pipeline.label_aliases IS 'kind: answer. The person behind each printed speaker label. Only takes new rows. Step: src/torko/identity/label_aliases.py.';
+COMMENT ON TABLE pipeline.label_resolutions IS 'kind: answer. The raw answer of each label decision. Step: src/torko/identity/resolve_labels.py.';
+COMMENT ON TABLE pipeline.bill_extractions IS 'kind: answer. The raw LLM output of the bill step. Step: src/torko/enrich/bills/extract_bills.py.';
+COMMENT ON TABLE pipeline.argument_extractions IS 'kind: answer. The raw LLM output of the argument step. Step: src/torko/enrich/arguments/extract_arguments.py.';
+COMMENT ON TABLE pipeline.argument_vectors IS 'kind: answer. The vector of each point of a speech. Each vector is a paid model call. Step: src/torko/enrich/arguments/embed_arguments.py.';
+COMMENT ON TABLE pipeline.subject_pair_answers IS 'kind: answer. Paid. Only takes new rows. The join and chain answers of the subject step. Step: src/torko/enrich/subjects/subject_join.py.';
+COMMENT ON TABLE pipeline.subject_labels IS 'kind: answer. Paid. Only takes new rows. The label of each subject. Step: src/torko/enrich/subjects/subject_join.py.';
+COMMENT ON TABLE pipeline.subject_parents IS 'kind: answer. The parent tag of each subject. Step: src/torko/enrich/subjects/subject_parents.py.';
+COMMENT ON TABLE pipeline.subject_units IS 'kind: built. Only takes new rows. The name groups behind the subjects in use. Step: src/torko/enrich/subjects/load_subjects.py. A later run cannot build an old set again.';
 COMMENT ON VIEW pipeline.speaker_periods IS 'kind: view. The periods of each chair role.';
 
 COMMENT ON VIEW app.speech_item_list IS 'kind: view. The kept rows of pipeline.speech_items.';

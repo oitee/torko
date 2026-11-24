@@ -10,9 +10,9 @@ Run from the repo root. `.env` must hold `TYPESAFE_API_KEY` and `GEMINI_API_KEY`
 
 ```bash
 set -a && source .env && set +a
-python3 scripts/link_entities.py --test-pairs
-python3 scripts/link_entities.py --dry-run
-python3 scripts/link_entities.py
+python -m torko.enrich.tags.link_entities --test-pairs
+python -m torko.enrich.tags.link_entities --dry-run
+python -m torko.enrich.tags.link_entities
 ```
 
 | Flag | Effect |

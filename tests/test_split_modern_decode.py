@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from debate_fetch import split_by_speaker
+from torko.ingest.debate_fetch import split_by_speaker
 
 DATA = Path(__file__).parent / "data"
 
