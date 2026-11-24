@@ -2,7 +2,7 @@
 
 Two modes:
 - --test-set FILE: a TSV with the columns speech_id, bill_id and expected (for, against, mixed, unclear).
-  It writes nothing to the database. It writes a review file in tags/stance/results/ and prints the score.
+  It writes nothing to the database. It writes a review file in var/results/stance/ and prints the score.
 - --all: every pair of a speech and a kept bill. It writes one row of speech_stances for each pair.
   A pair with a row of the current question version is skipped, so a stopped run can start again.
   The run stops after --max-failures failed calls in a row, or when the input tokens reach --max-tokens.
@@ -12,13 +12,13 @@ When a speech is too long for the model, the state holds the summary of the spee
 It needs TYPESAFE_API_KEY. Run from the repo root:
 
     set -a && source .env && set +a
-    python -m torko.enrich.stance.judge_stances --test-set tags/stance/data/test_set_v1.tsv
+    python -m torko.enrich.stance.judge_stances --test-set evals/stance/test_set_v1.tsv
     python -m torko.enrich.stance.judge_stances --all --dry-run
     python -m torko.enrich.stance.judge_stances --all --workers 12 --max-tokens 55000000
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import results
 import argparse
 import csv
 import json
@@ -34,7 +34,7 @@ from sqlalchemy import text
 
 from torko.llm.decision_model import MODEL, DecisionError, StateTooLong, api_key, decide
 
-RESULTS = REPO / "tags" / "stance" / "results"
+RESULTS = results("stance")
 # Measured on the 42 pairs of the first test: 93,491 input tokens for 30,655 words of speech.
 TOKENS_PER_WORD = 3.05
 

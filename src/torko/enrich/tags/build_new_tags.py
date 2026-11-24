@@ -14,19 +14,19 @@ Steps:
   check          Build the tag list from the tables and print its problems. It writes nothing.
 
 src/torko/enrich/tags/load_tags.py reads the tag list with tag_list(). After a load, embed the new tags, run stage 5 again, and
-choose the parents again. The raw answers of a run go to tags/new_tags/runs/<name>/, which git ignores.
+choose the parents again. The raw answers of a run go to var/runs/new_tags/<name>/, which git ignores.
 
     set -a && source .env && set +a
     python -m torko.enrich.tags.build_new_tags ask --dry-run
     python -m torko.enrich.tags.build_new_tags ask --sample 50
     python -m torko.enrich.tags.build_new_tags review-export
-    python -m torko.enrich.tags.build_new_tags review-import tags/new_tags/runs/review/open_<date>.tsv --dry-run
+    python -m torko.enrich.tags.build_new_tags review-import var/runs/new_tags/review/open_<date>.tsv --dry-run
     python -m torko.enrich.tags.build_new_tags describe --dry-run
     python -m torko.enrich.tags.build_new_tags check
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import DATA, PROMPTS, REPO, runs
 import argparse
 import csv
 import random
@@ -39,11 +39,10 @@ ROOT = REPO
 
 from sqlalchemy import text
 
-FOLDER = ROOT / "tags" / "new_tags"
-RUNS = FOLDER / "runs"
-PROMPT = FOLDER / "prompts" / "new_tag_v1.md"
-SEED_FILE = ROOT / "tags" / "seed_tags_v1" / "results" / "seed_tags_v1.tsv"
-PLACES_FILE = ROOT / "tags" / "places" / "results" / "place_tags.tsv"
+RUNS = runs("new_tags")
+PROMPT = PROMPTS / "new_tags" / "new_tag_v1.md"
+SEED_FILE = DATA / "tags" / "seed_tags_v1.tsv"
+PLACES_FILE = DATA / "tags" / "place_tags.tsv"
 TYPES = {"topic", "institution", "law", "place", "scheme", "group", "role", "person"}
 ASK_TYPES = ("topic", "law", "scheme", "institution", "group", "role", "place")
 DOMAINS = (

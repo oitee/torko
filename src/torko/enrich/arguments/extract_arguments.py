@@ -2,7 +2,7 @@
 
 The input is one pair of a speech and a bill with the stance 'for' or 'against'. The answer lists up to 5 points.
 argument_extract.check_answer checks each point against the speech text.
---sample takes random pairs with at least --min-words words, and writes a review file in tags/arguments/results/.
+--sample takes random pairs with at least --min-words words, and writes a review file in var/results/arguments/.
 A sample can take a pair with an answer, and a stored answer replaces the old one, so use --no-store on a sample.
 --all takes each pair with no answer yet, stores each answer, and writes no file. A repeat run asks only new pairs.
 --no-store asks the model and stores nothing. --dry-run prints the count and calls no model.
@@ -15,7 +15,7 @@ It needs GEMINI_API_KEY. Run from the repo root:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import results
 import argparse
 import json
 import random
@@ -30,7 +30,7 @@ from torko.enrich.arguments import argument_extract as ae
 from torko.db.engine import get_engine
 from torko.llm.client import ApiError, api_key, generate
 
-RESULTS = REPO / "tags" / "arguments" / "results"
+RESULTS = results("arguments")
 MAX_SAMPLE = 20
 
 

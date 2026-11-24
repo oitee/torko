@@ -16,7 +16,7 @@ The summary of each kept bill (bills.summary), with --summaries:
 - no summary in its debates: NULL.
 - one distinct summary: a copy, with no model call (summary_model_id NULL).
 - two or more: an LLM joins them (--join-sample N calls the Gemini API for at most 15 bills).
-  The prompt is tags/bills/prompts/merge_summary_v1.md. It uses only the given summaries and adds nothing.
+  The prompt is prompts/bills/merge_summary_v1.md. It uses only the given summaries and adds nothing.
   --join-all joins each bill with no joined summary, and each bill whose summaries changed since the join:
   bills.summary_input_sha256 keeps the hash of the joined text. A failed call keeps the old summary.
 
@@ -31,6 +31,7 @@ The summary of each kept bill (bills.summary), with --summaries:
 from __future__ import annotations
 
 from torko.paths import REPO
+from torko import paths
 import argparse
 import hashlib
 import json
@@ -46,7 +47,7 @@ from torko.db.engine import get_engine
 from torko.llm.client import ApiError, api_key, generate, model_id
 
 ROOT = REPO
-PROMPTS = ROOT / "tags" / "bills" / "prompts"
+PROMPTS = paths.PROMPTS / "bills"
 MIN_SIMILARITY = 0.6
 SAME_P = 0.7
 QUESTIONS_VERSION = "m1"

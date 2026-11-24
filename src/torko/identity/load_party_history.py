@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import DATA, REPO
 import csv
 import json
 import re

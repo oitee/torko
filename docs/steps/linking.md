@@ -1,6 +1,6 @@
 # Links from entity names to tags
 
-This step is stage 5 of the tag pipeline. It reads the items that [the judging step](../judging/README.md) kept. It links each distinct entity name to one tag of the tag list (`tags/seed_tags_v1/`), or to no tag (`NONE`).
+This step is stage 5 of the tag pipeline. It reads the items that [the judging step](judging.md) kept. It links each distinct entity name to one tag of the tag list (`docs/steps/seed_tags.md`), or to no tag (`NONE`).
 
 The unit is one distinct entity name: lower case, single spaces, no outer punctuation, plus its type. One decision serves every speech that holds the name. The table is `entity_names`. Each kept item points to its row through `speech_items.entity_name_id`.
 
@@ -17,7 +17,7 @@ python -m torko.enrich.tags.link_entities
 
 | Flag | Effect |
 |---|---|
-| `--test-pairs` | Runs the steps on the hand-made test pairs (`tags/embedding_v1/data/test_pairs_v1.tsv`). Writes nothing to the database. |
+| `--test-pairs` | Runs the steps on the hand-made test pairs (`evals/embedding/test_pairs_v1.tsv`). Writes nothing to the database. |
 | `--dry-run` | Prints the counts. Registers nothing and calls no model. |
 | `--limit N` | Decides at most N names, the most frequent first. |
 | `--force` | Decides every name again, also those done with this version. |
@@ -41,6 +41,6 @@ The script never writes a link into `tags.aliases`.
 
 ## Results
 
-A normal run writes a review file into `results/`: a Markdown file to read, and a TSV file with an empty `review` column. Write `right`, `wrong`, or `missed` in that column.
+A normal run writes a review file into `var/results/linking/`: a Markdown file to read, and a TSV file with an empty `review` column. Write `right`, `wrong`, or `missed` in that column.
 
-Git does not track the run outputs in `results/`.
+Git does not track the run outputs in `var/results/linking/`.

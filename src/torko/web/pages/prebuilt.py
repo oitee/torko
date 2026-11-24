@@ -1,7 +1,7 @@
 """Answers that are built once at the rebuild and sent from a file, with no database call per request.
 
 Each name in SNAPSHOTS is one API answer with no request parameters. src/torko/web/build_snapshots.py writes
-data/built/<name>.json. The route reads that file and sends its bytes as they are.
+var/built/<name>.json. The route reads that file and sends its bytes as they are.
 
 When the file is absent, the route logs a warning, builds the answer from the database, writes the file,
 and sends it. So a forgotten build makes only the first request slow. It does not break the page.
@@ -9,7 +9,7 @@ and sends it. So a forgotten build makes only the first request slow. It does no
 The file holds the same bytes that jsonify sends with the default settings of Flask (sorted keys, ASCII only,
 no spaces, one newline at the end). So the answer does not change when a route moves to a file.
 """
-from torko.paths import REPO
+from torko.paths import VAR
 import datetime
 import decimal
 import json
@@ -23,7 +23,7 @@ import uuid
 from flask import Response
 from werkzeug.http import http_date
 
-BUILT_DIR = REPO / "data" / "built"
+BUILT_DIR = VAR / "built"
 log = logging.getLogger(__name__)
 _build_lock = threading.Lock()
 

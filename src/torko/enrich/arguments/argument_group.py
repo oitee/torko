@@ -25,6 +25,7 @@ The checks do not prove that a group or a join is correct. A manual review of a 
 from __future__ import annotations
 
 from torko.paths import REPO
+from torko import paths
 import hashlib
 import json
 from pathlib import Path
@@ -32,7 +33,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 ROOT = REPO
-PROMPTS = ROOT / "tags" / "arguments" / "prompts"
+PROMPTS = paths.PROMPTS / "arguments"
 MAX_LABEL_WORDS = 14
 MAX_LABEL_CHARS = 110
 MERGE_MIN_GROUPS = 5

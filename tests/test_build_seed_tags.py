@@ -129,7 +129,7 @@ def test_rename_to_the_name_of_another_group_stops_the_build():
 
 # ---------- the checks of the LLM answers ----------
 
-from torko.enrich.tags.build_seed_tags import ROOT, check_classified, check_merged, domains_of  # noqa: E402
+from torko.enrich.tags.build_seed_tags import PROMPT_DIR, check_classified, check_merged, domains_of  # noqa: E402
 
 DOMAINS = {"Railways", "Education"}
 
@@ -143,7 +143,7 @@ def answer_group(tag, aliases=(), typ="topic", domain="Railways"):
 
 
 def test_the_domain_list_comes_from_the_classify_prompt():
-    domains = domains_of((ROOT / "prompts" / "classify_v1.md").read_text(encoding="utf-8"))
+    domains = domains_of((PROMPT_DIR / "classify_v1.md").read_text(encoding="utf-8"))
     assert len(domains) == 28 and "Railways" in domains and "Agriculture and Farmers" in domains
     assert not any("<TAB>" in d for d in domains)
 

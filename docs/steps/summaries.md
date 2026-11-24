@@ -1,6 +1,6 @@
 # Speech summaries and entities, version 1
 
-This step reads each speech and asks an LLM for a one-sentence summary and two lists: at most 8 topics and at most 8 other entities. A speech is the turns of one member, in order. The answers go into the tables `speech_extractions` and `speech_items` (`db/init/06-tag-pipeline.sql`). A later step links each entity to a tag. See [the linking step](../linking/README.md).
+This step reads each speech and asks an LLM for a one-sentence summary and two lists: at most 8 topics and at most 8 other entities. A speech is the turns of one member, in order. The answers go into the tables `speech_extractions` and `speech_items` (`db/init/06-tag-pipeline.sql`). A later step links each entity to a tag. See [the linking step](linking.md).
 
 An entity is a subject that a reader can search for. The types are topic, law, scheme, institution, place, person, group, and role. Each item has a salience from 1 (passing mention) to 5 (main subject).
 
@@ -35,8 +35,8 @@ python -m torko.enrich.summaries.extract_entities --all --min-words 50 --max-wor
 
 | Path | Holds |
 |---|---|
-| `prompts/extract_v<N>.md` | The instructions that the model reads. One file for each version. |
-| `results/<year or term>_seed<seed>_<model>_<date>.md` | A review file for a sample run. One section per speech, with an empty `review:` line. The script never overwrites a file and adds `_2`, `_3` to a repeated name. |
+| `prompts/summaries/extract_v<N>.md` | The instructions that the model reads. One file for each version. |
+| `var/results/summaries/<year or term>_seed<seed>_<model>_<date>.md` | A review file for a sample run. One section per speech, with an empty `review:` line. The script never overwrites a file and adds `_2`, `_3` to a repeated name. |
 
 To review a sample, write `ok` after each `review:` line, or write what is wrong.
 

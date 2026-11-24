@@ -5,7 +5,7 @@ Usage:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import DATA
 import argparse
 import csv
 import json
@@ -19,15 +19,14 @@ from torko.db.engine import get_engine
 from torko.enrich.tags.entity_lookup import META_NAME, normalise, office_word_tokens, spelling_key
 from torko.enrich.summaries.extract_entities import mention_key
 
-FOLDER = REPO / "tags" / "entity_dictionary"
-DEFAULT_OUT = FOLDER / "results" / "entity_dictionary.csv"
+DEFAULT_OUT = DATA / "tags" / "entity_dictionary.csv"
 MIN_SPEECHES = 3
 MIN_MENTION_USES = 2
 MAX_SHORT_CHARS = 3
 MIN_TOP_SHARE = 0.8
 MAX_EXAMPLES = 5
 SEPARATOR = " | "
-EXCLUDE_FILE = FOLDER / "data" / "exclude.tsv"
+EXCLUDE_FILE = DATA / "tags" / "entity_dictionary_exclude.tsv"
 # A mention of a person that contains one of these words names an office, not the person.
 OFFICE_WORDS = ("प्रधानमंत्री", "पीएम", "prime minister", "pm", "मंत्री", "minister", "मुख्यमंत्री", "chief minister",
                 "अध्यक्ष", "speaker", "राष्ट्रपति", "president", "सभापति", "chairman")

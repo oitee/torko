@@ -28,7 +28,7 @@ It needs TYPESAFE_API_KEY and numpy.
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import results
 import argparse
 import csv
 import json
@@ -53,7 +53,7 @@ N_NEAR = 3
 SHOW_NAMES = 10
 N_EXAMPLES = 3
 NONE_TEXT = "no option covers the whole subject, or each option is only one part of the subject"
-RESULTS = REPO / "tags" / "subject_groups" / "results"
+RESULTS = results("subjects")
 RULE_BY = f"rule linked+nearest {QUESTIONS_VERSION}"
 RULE_P = 1.0
 

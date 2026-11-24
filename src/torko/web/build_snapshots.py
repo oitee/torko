@@ -1,6 +1,6 @@
 """Build the prebuilt API answers again: /api/home, /api/home/featured, /api/method.
 
-Each answer goes to data/built/<name>.json. The routes send these files with no database call.
+Each answer goes to var/built/<name>.json. The routes send these files with no database call.
 Run it from the repo root after each data update, or after a change to the featured sample:
 
     python -m torko.web.build_snapshots                      # all answers

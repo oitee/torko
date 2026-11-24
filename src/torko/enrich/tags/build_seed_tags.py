@@ -1,6 +1,6 @@
 """Build a tag list from the keywords that sansad.in gives to each debate.
 
-Each run has a name and its own folder, tags/seed_tags_v1/runs/<name>/. Git ignores that folder. A run never
+Each run has a name and its own folder, var/runs/seed_tags/<name>/. Git ignores that folder. A run never
 changes results/seed_tags_v1.tsv, which is the tag list in use.
 
     source .venv/bin/activate && set -a && source .env && set +a
@@ -16,7 +16,7 @@ after --tries calls gets no answer file, and the command ends with status 1.
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import PROMPTS, runs
 import argparse
 import json
 import re
@@ -24,7 +24,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = REPO / "tags" / "seed_tags_v1"
+PROMPT_DIR = PROMPTS / "seed_tags"
 DEFAULT_MODEL = "gemini-3.8-flash"
 MIN_DEBATES = 2        # a keyword of one debate is not a tag
 TYPES = ("topic", "law", "person", "role", "group", "place", "institution", "scheme", "junk")
@@ -301,7 +301,7 @@ def ask_files(todo: dict[str, tuple[str, list[str]]], out: Path, check, schema: 
     """Ask the LLM for each file of `todo` (name -> request text, input tags) and write the checked answer to
     out/<name>.tsv. Returns the count of files with no good answer."""
     from torko.llm.client import ApiError, api_key, generate
-    system = (ROOT / "prompts" / args.prompt).read_text(encoding="utf-8")
+    system = (PROMPT_DIR / args.prompt).read_text(encoding="utf-8")
     key = api_key()
     out.mkdir(parents=True, exist_ok=True)
     tokens = {"input": 0, "output": 0, "thinking": 0}
@@ -366,7 +366,7 @@ def step_classify(args, run: Path) -> None:
           f"of keywords, plus the prompt for each chunk")
     if args.dry_run or not todo:
         return
-    domains = domains_of((ROOT / "prompts" / args.prompt).read_text(encoding="utf-8"))
+    domains = domains_of((PROMPT_DIR / args.prompt).read_text(encoding="utf-8"))
     requests = {name: (CLASSIFY_ASK + "\n\n" + "\n".join(lines), [line.split("\t")[0] for line in lines])
                 for name, lines in todo.items()}
     if ask_files(requests, out, lambda rows, tags: check_classified(rows, tags, domains), CLASSIFY_SCHEMA, args):
@@ -383,7 +383,7 @@ def step_merge(args, run: Path) -> None:
     print(f"merge: {len(classified)} classified keywords, {len(todo)} packs with no answer")
     if args.dry_run or not todo:
         return
-    domains = domains_of((ROOT / "prompts" / "classify_v1.md").read_text(encoding="utf-8"))
+    domains = domains_of((PROMPT_DIR / "classify_v1.md").read_text(encoding="utf-8"))
     requests = {name: (f"{MERGE_ASK}\n\nEach tag of this input has the type `{name.split('__')[0]}`.\n\n" + "\n".join(lines),
                        [line.split("\t")[0] for line in lines]) for name, lines in todo.items()}
     if ask_files(requests, out, lambda groups, tags: check_merged(groups, tags, counts, domains), MERGE_SCHEMA, args):
@@ -438,7 +438,7 @@ def main() -> None:
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", args.run):
         raise SystemExit("--run takes letters, digits, and the marks _ . - only")
     args.prompt = args.prompt or {"classify": "classify_v1.md", "merge": "merge_v1.md"}.get(args.step)
-    run = ROOT / "runs" / args.run
+    run = runs("seed_tags") / args.run
     {"keywords": step_keywords, "classify": step_classify, "merge": step_merge, "build": step_build}[args.step](args, run)
 
 

@@ -17,7 +17,7 @@ Method:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import results
 import argparse
 import csv
 import sys
@@ -30,7 +30,7 @@ from sqlalchemy import text
 
 from torko.db.engine import get_engine
 
-OUT_DIR = REPO / "tags" / "subject_groups" / "results"
+OUT_DIR = results("subjects")
 EXCLUDED_TYPES = ("place", "person")
 K = 15
 DEFAULT_D = 0.10

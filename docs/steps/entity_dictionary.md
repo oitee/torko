@@ -1,8 +1,8 @@
 # The entity dictionary
 
-This step builds a list of frequent entity names. For each name, it holds the exact words that speeches use for it. The lookup uses the list to find entities that the extraction missed. The judging step then decides which of them are real subjects of the speech (see [the judging step](../judging/README.md)).
+This step builds a list of frequent entity names. For each name, it holds the exact words that speeches use for it. The lookup uses the list to find entities that the extraction missed. The judging step then decides which of them are real subjects of the speech (see [the judging step](judging.md)).
 
-Input: the table `speech_items` (items with `list = 'other'` and `mention_found = true`, from every extraction and model). Output: `results/entity_dictionary.csv` and `results/entity_dictionary_meta.json`. The build calls no model and writes no database row.
+Input: the table `speech_items` (items with `list = 'other'` and `mention_found = true`, from every extraction and model). Output: `data/tags/entity_dictionary.csv` and `data/tags/entity_dictionary_meta.json`. The build calls no model and writes no database row.
 
 ## How to run
 
@@ -12,17 +12,17 @@ set -a && source .env && set +a
 python -m torko.enrich.tags.build_entity_dictionary
 ```
 
-The build script writes the CSV file. Nobody edits the CSV file by hand. To change the dictionary, change the script or `data/exclude.tsv` and build again.
+The build script writes the CSV file. Nobody edits the CSV file by hand. To change the dictionary, change the script or `data/tags/entity_dictionary_exclude.tsv` and build again.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `data/exclude.tsv` | Names and mentions that the build drops. A person edits it. |
-| `results/entity_dictionary.csv` | The dictionary. One row for each entity name, largest speech count first. |
-| `results/entity_dictionary_meta.json` | The number of source speeches. The lookup reads it. |
+| `data/tags/entity_dictionary_exclude.tsv` | Names and mentions that the build drops. A person edits it. |
+| `data/tags/entity_dictionary.csv` | The dictionary. One row for each entity name, largest speech count first. |
+| `data/tags/entity_dictionary_meta.json` | The number of source speeches. The lookup reads it. |
 
-The file `data/exclude.tsv` is tracked and has the columns `kind`, `value`, and `reason`, with a tab between them. A `name` row drops every item whose name has the same spelling key as the value. A `mention` row drops every item that has this mention, whatever its name. Add a row, then build again.
+The file `data/tags/entity_dictionary_exclude.tsv` is tracked and has the columns `kind`, `value`, and `reason`, with a tab between them. A `name` row drops every item whose name has the same spelling key as the value. A `mention` row drops every item that has this mention, whatever its name. Add a row, then build again.
 
 The file follows the "do not extract" rules of the extraction prompt. It holds the House and its bodies and procedure, titles and offices with no named person, India itself, and general groups of people that the decision model keeps although a speech uses them only in passing.
 
@@ -31,7 +31,7 @@ The CSV file has one row for each name. Columns: `name`, `type`, `other_types`, 
 ## Rules the build applies
 
 1. Merge spelling variants of one name with `spelling_key` in `entity_lookup.py`. It ignores case, spaces, and punctuation. It keeps each run of digits exactly, so `Article 21` and `Article 12` stay apart. The most frequent spelling is the name.
-2. Drop the names and mentions in `data/exclude.tsv`. Also drop each mention of a person item that contains an office word (`OFFICE_WORDS` in the script).
+2. Drop the names and mentions in `data/tags/entity_dictionary_exclude.tsv`. Also drop each mention of a person item that contains an office word (`OFFICE_WORDS` in the script).
 3. Keep a name only when it occurs in 3 or more distinct speeches.
 4. Drop a mention that the kept names use fewer than 2 times.
 5. Drop a mention of 3 characters or fewer, counted without spaces.

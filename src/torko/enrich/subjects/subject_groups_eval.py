@@ -14,7 +14,7 @@ It reads the database only. It calls no model and writes nothing to the database
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import EVALS
 import argparse
 import csv
 import pickle
@@ -25,7 +25,7 @@ from pathlib import Path
 
 from torko.enrich.subjects.subject_groups import EXCLUDED_TYPES, find, group_with_guard, knn, load_names
 
-EVAL_DIR = REPO / "tags" / "subject_groups" / "eval"
+EVAL_DIR = EVALS / "subject_groups"
 K_MAX = 25
 BIN = 0.02
 N_BINS = 13

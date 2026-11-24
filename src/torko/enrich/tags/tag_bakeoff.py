@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import EVALS
 import csv
 from collections import defaultdict
 from pathlib import Path
@@ -11,9 +11,8 @@ from sqlalchemy import text
 from torko.db.engine import get_engine
 from torko.enrich.tags.tag_embed import ARMS, MODEL, embed_texts, to_pgvector
 
-FOLDER = REPO / "tags" / "embedding_v1"
-PAIRS_FILE = FOLDER / "data" / "test_pairs_v1.tsv"
-OUT_FILE = FOLDER / "results" / "bakeoff_v1.tsv"
+PAIRS_FILE = EVALS / "embedding" / "test_pairs_v1.tsv"
+OUT_FILE = EVALS / "embedding" / "bakeoff_v1.tsv"
 TOP_N = 10
 
 

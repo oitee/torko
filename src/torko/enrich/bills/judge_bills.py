@@ -10,7 +10,7 @@ A name is kept when "moved" has a probability of KEEP_P or more. The decision mo
 The answers go to debate_bills.judge_role_p (moved, mentioned, unsure) and debate_bills.judged_by.
 A name that the current model and question version judged is skipped. --force judges it again.
 --rethreshold computes `kept` again from the stored probabilities and calls no model.
-Each run with model calls writes a review file in tags/bills/results/.
+Each run with model calls writes a review file in var/results/bills/.
 
 It needs TYPESAFE_API_KEY. Run from the repo root:
 
@@ -22,7 +22,7 @@ It needs TYPESAFE_API_KEY. Run from the repo root:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import REPO, results
 import argparse
 import json
 import random
@@ -37,7 +37,7 @@ from torko.enrich.bills import bill_extract as be
 from torko.db.engine import get_engine
 from torko.llm.decision_model import MODEL, DecisionError, StateTooLong, api_key, choice_probabilities, choice_q, decide, sum_is_off
 
-RESULTS = REPO / "tags" / "bills" / "results"
+RESULTS = results("bills")
 QUESTIONS_VERSION = "b4"
 KEEP_P = 0.7
 ROLES = {
@@ -250,7 +250,7 @@ def main() -> None:
         path = RESULTS / f"judge_{today}_{n}.md"
     path.write_text(review_markdown(records, {"run_date": today, "model": MODEL, "keep_p": args.keep_p}), encoding="utf-8")
     print(f"Judged {len(records)} debates, {kept_total} names kept, {failed} failed calls. "
-          f"Unused bills deleted: {unused}. Review: {path.relative_to(RESULTS.parent.parent.parent)}")
+          f"Unused bills deleted: {unused}. Review: {path.relative_to(REPO)}")
 
 
 if __name__ == "__main__":

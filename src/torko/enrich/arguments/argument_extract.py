@@ -7,7 +7,7 @@ quote_found = false.
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko import paths
 import hashlib
 import json
 from pathlib import Path
@@ -18,7 +18,7 @@ from torko.enrich.stance import stance as st
 from torko.llm.client import model_id
 from torko.text_match import norm
 
-PROMPTS = REPO / "tags" / "arguments" / "prompts"
+PROMPTS = paths.PROMPTS / "arguments"
 SIDES = {"for", "against"}
 MAX_POINTS = 5
 MAX_POINT_WORDS = 30

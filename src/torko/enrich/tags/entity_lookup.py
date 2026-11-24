@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import DATA
 import csv
 import json
 import math
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from torko.ingest.translit import fold
 
-DEFAULT_CSV = REPO / "tags" / "entity_dictionary" / "results" / "entity_dictionary.csv"
+DEFAULT_CSV = DATA / "tags" / "entity_dictionary.csv"
 META_NAME = "entity_dictionary_meta.json"
 FALLBACK_SOURCE_SPEECHES = 50_000  # Used when the meta file is missing.
 DEFAULT_K = 8

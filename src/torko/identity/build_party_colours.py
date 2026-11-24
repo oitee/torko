@@ -8,7 +8,7 @@ Each run replaces all rows of the table. --dry-run prints the count and writes n
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import DATA, REPO
 import argparse
 import csv
 import html

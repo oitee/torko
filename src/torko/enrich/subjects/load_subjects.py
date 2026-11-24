@@ -1,7 +1,7 @@
 """Load the final subjects into the tables subjects and subject_names.
 
-It reads tags/subject_groups/results/subjects_final_v1.tsv (written by src/torko/enrich/subjects/subject_join.py final)
-and the name IDs of each subject from tags/subject_groups/results/subjects_v1.tsv.
+It reads var/results/subjects/subjects_final_v1.tsv (written by src/torko/enrich/subjects/subject_join.py final)
+and the name IDs of each subject from var/results/subjects/subjects_v1.tsv.
 It replaces every row of both tables in one transaction, so a run after a rebuild leaves no old subject.
 The parent tag of each subject comes from the table subject_parents (src/torko/enrich/subjects/subject_parents.py), by subject key.
 A subject that the decision model did not decide yet has no parent. It calls no model.
@@ -15,7 +15,7 @@ only gained close names.
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import results
 import argparse
 import csv
 from pathlib import Path
@@ -25,7 +25,7 @@ from sqlalchemy import text
 
 from torko.enrich.subjects.subject_answers import add_units, check_unit_rows, unit_rows
 
-RESULTS = REPO / "tags" / "subject_groups" / "results"
+RESULTS = results("subjects")
 
 
 def subject_rows(final_rows: list, name_ids: dict) -> list:

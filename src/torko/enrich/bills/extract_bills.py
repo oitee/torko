@@ -9,9 +9,9 @@ Scope: --sample N takes N random debates, spread over the six Lok Sabha terms (a
 A debate that has a row in bill_extractions is skipped. --force asks again and replaces the row.
 --no-store asks every selected debate, also a debate with a row, and stores nothing. It only writes the
 review file. Use it to compare a model or a prompt with the stored answers.
-The prompts are in tags/bills/prompts/. --prompt v<N> picks a version. The default is the highest.
+The prompts are in prompts/bills/. --prompt v<N> picks a version. The default is the highest.
 
-Each run writes a review file in tags/bills/results/: the input start, the answer, and the checks of
+Each run writes a review file in var/results/bills/: the input start, the answer, and the checks of
 each debate. A debate with no kept bill also goes to no_bill_<date>.tsv for a manual look.
 
 It needs GEMINI_API_KEY. Run from the repo root:
@@ -23,7 +23,8 @@ It needs GEMINI_API_KEY. Run from the repo root:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import REPO, results
+from torko import paths
 import argparse
 import json
 import random
@@ -39,9 +40,8 @@ from torko.enrich.bills import bill_extract as be
 from torko.db.engine import get_engine
 from torko.llm.client import ApiError, api_key, generate
 
-FOLDER = REPO / "tags" / "bills"
-PROMPTS = FOLDER / "prompts"
-RESULTS = FOLDER / "results"
+PROMPTS = paths.PROMPTS / "bills"
+RESULTS = results("bills")
 DEFAULT_MODEL = "gemini-3.8-flash"
 MAX_SAMPLE = 15
 TERMS = (13, 14, 15, 16, 17, 18)
@@ -210,9 +210,9 @@ def main() -> None:
             f"{name(record['debate'])}\t{record['debate']['title']}\t{record['answer'].get('none_reason') or '; '.join(record['warnings'])}"
             for record in no_bill]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"No kept bill: {len(no_bill)} debates, in {path.relative_to(FOLDER.parent.parent)}")
+        print(f"No kept bill: {len(no_bill)} debates, in {path.relative_to(REPO)}")
     print(f"Tokens: {totals['input']:,} input, {totals['output']:,} output, {totals['thinking']:,} thinking.")
-    print(f"Review: {review.relative_to(FOLDER.parent.parent)}")
+    print(f"Review: {review.relative_to(REPO)}")
 
 
 if __name__ == "__main__":

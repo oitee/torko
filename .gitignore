@@ -18,35 +18,11 @@ CLAUDE.local.md
 # generated dashboard fixture (server reads Postgres now)
 /fixtures/
 
-# seed tag list: files that scripts/build_seed_tags.py rebuilds
-tags/*/results/chunks/
-tags/*/results/merge_in/
-# local browser view of the seed tag list, for manual review only
-tags/*/atlas/
-
 # one-off loader of the extraction folders, not part of the repo
 db_load/
 
-tags/linking/results/*
-
-# near-duplicate tags: scripts/split_vote_pairs.py rebuilds the run outputs. The accepted merges live in data/.
-tags/near_duplicates/results/*
-tags/near_duplicates/runs/
-tags/new_tags/runs/
-# working file of the manual review
-tags/near_duplicates/REVIEW_GUIDE.md
-
-# subject groups: scripts/subject_groups.py and scripts/subject_join.py rebuild the run outputs.
-# The join and chain answers are in the database table subject_pair_answers.
-tags/subject_groups/results/*
-tags/subject_groups/runs/
-
-# bills: the review files and the lists for a manual look. The database holds the answers.
-tags/bills/results/
-tags/stance/results/
-tags/arguments/results/
 # labels and ratings of the blind reviews that chose the settings
-tags/subject_groups/eval/
+evals/subject_groups/
 
 docs/api/
 
@@ -57,15 +33,13 @@ web/node_modules/
 web/dist/
 .vite/
 web/.vite/
-tags/search_eval/results/
 src/torko/web/refresh_cache.py
 tests/test_refresh_cache.py
 
-# prebuilt API answers: scripts/build_snapshots.py builds them from the database of each machine
-/data/built/
-
-# Runs of scripts/build_seed_tags.py: keywords from the database and LLM answers. The tag list in use is results/seed_tags_v1.tsv.
-tags/seed_tags_v1/runs/
 
 # the build record of the editable install of the package
 *.egg-info/
+
+# Everything that a run writes: review files, raw model answers, run folders, and the prebuilt API answers.
+# src/torko/paths.py names these folders. The database holds every answer that the site uses.
+var/

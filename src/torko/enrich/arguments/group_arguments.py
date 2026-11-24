@@ -15,7 +15,7 @@ join call, which joins the groups that give the same reason. Only the final grou
 input of its stored groups. A list with one point gets no call. Its point is its reason. It writes no file.
 
 A sample takes lists of different sizes: one quarter from each size band. The review file goes to
-tags/arguments/results/, which git does not track. A refused answer is asked again, at most --tries times.
+var/results/arguments/, which git does not track. A refused answer is asked again, at most --tries times.
 A list whose grouping or join answer stays refused is not stored.
 """
 from __future__ import annotations
@@ -32,9 +32,10 @@ from sqlalchemy import text
 from torko.enrich.arguments import argument_group as ag
 from torko.llm.client import ApiError, api_key, generate, model_id
 from torko.db.engine import get_engine
+from torko.paths import results
 
 DEFAULT_MODEL = "gemini-3.8-flash"
-RESULTS = ag.ROOT / "tags" / "arguments" / "results"
+RESULTS = results("arguments")
 SCHEMA = {"type": "object", "properties": {"groups": {"type": "array", "items": {
     "type": "object", "properties": {"label": {"type": "string"}, "points": {"type": "array", "items": {"type": "integer"}}},
     "required": ["label", "points"]}}}, "required": ["groups"]}

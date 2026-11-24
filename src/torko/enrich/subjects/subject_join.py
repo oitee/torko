@@ -17,7 +17,7 @@ Subcommands:
               --dry-run prints the counts and calls no model. --sample N asks only N pairs. The run stops before it
               asks more than --max-pairs pairs.
   approach-a  Join the units of every pair with a centre distance below t, for several t. Score each t
-              with the labelled name pairs of tags/subject_groups/eval/.
+              with the labelled name pairs of evals/subject_groups/.
   subjects    Join the units of every `same` answer of the join step, but never across a pair with a `different`
               answer. Write results/subjects_v1.tsv with one row per subject. The column unit_keys holds the
               name IDs of each unit, so src/torko/enrich/subjects/load_subjects.py can save the units in the table subject_units.
@@ -31,7 +31,7 @@ Subcommands:
   final       Write results/subjects_final_v1.tsv: one row per subject with its label, parent tag, names, and speech IDs.
               The label is the newest stored label of the exact set of names, else the name with the most speeches.
   compare     Score approach A (each limit t) and approach C on the labelled candidate pairs of
-              tags/subject_groups/eval/ (join_labels_A.tsv, join_labels_B.tsv). Gold = pairs where both labels agree.
+              evals/subject_groups/ (join_labels_A.tsv, join_labels_B.tsv). Gold = pairs where both labels agree.
               Each gold pair counts for the candidate pairs of its distance band of 0.02.
   recheck-labels  Ask the LLM again for the label of a sample of subjects with a stored label (prompt
               prompts/label_v2.md), and print the old and the new label side by side, for a person to read.
@@ -54,7 +54,7 @@ Subcommands:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import PROMPTS, results, runs
 import argparse
 import csv
 import json
@@ -70,7 +70,7 @@ from torko.enrich.subjects.subject_answers import ordered
 from torko.enrich.subjects.subject_groups import EXCLUDED_TYPES, find, group_with_guard, knn, load_names, load_vectors
 from torko.enrich.subjects.subject_groups_eval import BIN, EVAL_DIR, bin_pairs, edges_for, read_gold, score
 
-RESULTS = REPO / "tags" / "subject_groups" / "results"
+RESULTS = results("subjects")
 D_GROUP, MAX_GROUP = 0.10, 15
 N_NEAR = 5
 MAX_DIST = 0.18
@@ -574,7 +574,7 @@ def store_answers(units: list, cand: dict, answers: dict, model: str, question: 
 
 # ---------- recheck: ask a model again about stored answers ----------
 
-RUNS = RESULTS.parent / "runs"
+RUNS = runs("subjects")
 LIMITS = (0.5, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9)
 PAIR_COLUMNS = ["pair_id", "source", "name_ids_a", "name_ids_b", "stored_decision", "stored_confidence",
                 "names_a", "names_b"]

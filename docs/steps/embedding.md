@@ -1,6 +1,6 @@
 # Tag embeddings, version 1
 
-This step gives each tag a vector, so that a later step can find the tag nearest in meaning to a subject. The input is the table `tags`, loaded from [the seed tag list](../seed_tags_v1/README.md). The output is the table `tag_embeddings` (`db/init/05-tags.sql`). It also holds a test that compares two task types.
+This step gives each tag a vector, so that a later step can find the tag nearest in meaning to a subject. The input is the table `tags`, loaded from [the seed tag list](seed_tags.md). The output is the table `tag_embeddings` (`db/init/05-tags.sql`). It also holds a test that compares two task types.
 
 The database measures closeness with cosine distance. A vector records its model and its task type, because vectors of different models or unmatched task types cannot be compared.
 
@@ -16,7 +16,7 @@ python -m torko.enrich.tags.embed_tags --task-type RETRIEVAL_DOCUMENT
 python -m torko.enrich.tags.tag_bakeoff
 ```
 
-1. `load_tags.py` copies `tags/seed_tags_v1/results/seed_tags_v1.tsv` into the table `tags`. It calls no model and is safe to repeat. The option `--dry-run` prints the plan.
+1. `load_tags.py` copies `data/tags/seed_tags_v1.tsv` into the table `tags`. It calls no model and is safe to repeat. The option `--dry-run` prints the plan.
 2. `embed_tags.py` stores one vector for each tag. It embeds a tag again only when its text changed. The option `--dry-run` calls no model.
 3. `tag_bakeoff.py` embeds the search text of each test pair, sorts all tags by distance, and finds the rank of the best acceptable tag. Rank 1 is the nearest tag.
 
@@ -50,8 +50,8 @@ The task type is a label that tells the model what the vector is for. The test c
 
 | Path | Holds |
 |---|---|
-| `data/test_pairs_v1.tsv` | The hand-approved test pairs. |
-| `results/bakeoff_v1.tsv` | One row for each pair: the rank and distance in each arm, and the 3 nearest tags in each arm. |
+| `evals/embedding/test_pairs_v1.tsv` | The hand-approved test pairs. |
+| `evals/embedding/bakeoff_v1.tsv` | One row for each pair: the rank and distance in each arm, and the 3 nearest tags in each arm. |
 
 Each line of `test_pairs_v1.tsv` holds four fields, separated by tab characters:
 

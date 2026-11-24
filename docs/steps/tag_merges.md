@@ -1,10 +1,10 @@
 # Near-duplicate tags
 
-This folder holds the work on tags that mean the same thing. Torko reads the debate transcripts of the Lok Sabha, the lower house of India's parliament. Each speech gets tags from one tag list (`tags/seed_tags_v1/` and `tags/places/`).
+This folder holds the work on tags that mean the same thing. Torko reads the debate transcripts of the Lok Sabha, the lower house of India's parliament. Each speech gets tags from one tag list (`docs/steps/seed_tags.md` and `docs/steps/places.md`).
 
 ## The problem
 
-Stage 5 of the tag pipeline (`tags/linking/`) links each entity name from a speech to one tag. A decision model gives a probability to each of about 20 candidate tags. The name links only when one tag gets 0.7 or more. When two tags mean the same thing, the model divides its vote between them. For example, a name gets 0.5 for `Rail Budget` and 0.4 for `Railway Budget`, and gets no tag.
+Stage 5 of the tag pipeline (`docs/steps/linking.md`) links each entity name from a speech to one tag. A decision model gives a probability to each of about 20 candidate tags. The name links only when one tag gets 0.7 or more. When two tags mean the same thing, the model divides its vote between them. For example, a name gets 0.5 for `Rail Budget` and 0.4 for `Railway Budget`, and gets no tag.
 
 ## Where the data is
 
@@ -12,14 +12,14 @@ Stage 5 of the tag pipeline (`tags/linking/`) links each entity name from a spee
 |---|---|---|
 | The mark of a model on each pair of tags | The table `pipeline.tag_pair_answers` | `src/torko/enrich/tags/split_vote_pairs.py ask` |
 | The decision of a person on each `merge` mark, and the kept tag of a group | The table `pipeline.tag_merge_decisions` | `src/torko/enrich/tags/split_vote_pairs.py review-import` |
-| The rules of the model | `prompts/merge_v2.md` (in git) | A person |
-| The raw answers of a run, and the review files | `runs/` (git ignores it) | The script |
+| The rules of the model | `prompts/tag_merges/merge_v2.md` (in git) | A person |
+| The raw answers of a run, and the review files | `var/runs/tag_merges/` (git ignores it) | The script |
 
 No step writes a file into git. Both tables only take new rows. A later decision about the same pair replaces the earlier one, and the earlier row stays in the record.
 
 The marks: `merge` (one thing), `broad_narrow` (one tag is a part or a kind of the other), `related` (connected subjects that need two pages), and `different`.
 
-The rule of the review: a merge must not make a tag more general than what the speeches say. A specific subject, for example "farmers' arrears", becomes a subject under a tag (`tags/subject_groups/`) or a new tag. It does not go into a broad tag.
+The rule of the review: a merge must not make a tag more general than what the speeches say. A specific subject, for example "farmers' arrears", becomes a subject under a tag (`docs/steps/subjects.md`) or a new tag. It does not go into a broad tag.
 
 ## How to run
 
@@ -28,9 +28,9 @@ source .venv/bin/activate
 set -a && source .env && set +a
 python -m torko.enrich.tags.split_vote_pairs ask --dry-run                 # count the pairs with no mark, call no model
 python -m torko.enrich.tags.split_vote_pairs ask --sample 50               # ask the LLM about 50 of them, store the marks
-python -m torko.enrich.tags.split_vote_pairs review-export                 # write tags/near_duplicates/runs/review/open_<date>.tsv
-python -m torko.enrich.tags.split_vote_pairs review-import tags/near_duplicates/runs/review/open_<date>.tsv --dry-run
-python -m torko.enrich.tags.split_vote_pairs review-import tags/near_duplicates/runs/review/open_<date>.tsv
+python -m torko.enrich.tags.split_vote_pairs review-export                 # write var/runs/tag_merges/review/open_<date>.tsv
+python -m torko.enrich.tags.split_vote_pairs review-import var/runs/tag_merges/review/open_<date>.tsv --dry-run
+python -m torko.enrich.tags.split_vote_pairs review-import var/runs/tag_merges/review/open_<date>.tsv
 python -m torko.enrich.tags.apply_tag_merges --dry-run
 ```
 

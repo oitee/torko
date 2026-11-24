@@ -9,7 +9,7 @@ Run from the repo root. The summaries need vectors first:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import EVALS
 import argparse
 import random
 from pathlib import Path
@@ -25,7 +25,7 @@ RANDOM_TERMS = (16, 17, 18)
 RANDOM_COUNT = 15
 SEED = 20261007
 TOP_N = 20
-OUT = REPO / "tags" / "summary_tags" / "results" / "review_v1.md"
+OUT = EVALS / "summary_tags" / "review_v1.md"
 
 INSTRUCTIONS = """\
 # Review of the summary tags (version 1)

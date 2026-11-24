@@ -188,7 +188,7 @@ python -u -m torko.ingest.populate_speeches
 3. The third script reads the stored HTML and writes the speaking turns.
 4. The fourth script groups the turns into speeches.
 
-The tag steps are in `src/torko/enrich/`. Each step needs an LLM key in `.env`. The README of each folder under `tags/` gives its commands.
+The tag steps are in `src/torko/enrich/`. Each step needs an LLM key in `.env`. Each step has a page in `docs/steps/` with its commands.
 
 ### 3. Start the site
 
@@ -258,8 +258,11 @@ psql -c "SELECT n.nspname, c.relname, obj_description(c.oid, 'pg_class') FROM pg
 | `src/torko/enrich/` | The paid steps and their helpers: summaries, tags, subjects, bills, stance, and arguments. |
 | `src/torko/llm/`, `src/torko/db/` | The model clients and the database access. |
 | `src/torko/web/` | The web server, and in `pages/` the data of each page under `/api/`. |
-| `tags/` | One folder for each tag step, with its README, its input data, and its results. |
-| `data/` | Hand-checked data: name aliases, text repairs, and the party of each member in each term. |
+| `prompts/` | The prompt of each LLM step, one file for each version. A used prompt file is never changed. |
+| `evals/` | The test sets and the hand-checked samples that measure a step or a model. |
+| `data/` | Hand-made inputs: the tag lists, the text repairs, the Home page samples, and the saved party pages. |
+| `docs/steps/` | One page for each tag step: what it does, its inputs, and its commands. |
+| `var/` | Everything that a run writes: review files, raw model answers, and the prebuilt API answers. Git ignores it. |
 | `db/init/` | The SQL that creates the database tables. `15-schemas.sql` puts each table in its schema. |
 | `web/` | The public site (React). |
 | `tests/` | The Python tests. `tests/data/` holds frozen real cases. |

@@ -7,12 +7,12 @@ reaches --min-second. A pair with a merged tag is left out.
 
 Steps:
   ask            Ask the LLM about each pair with no row in pipeline.tag_pair_answers, and store the marks there.
-                 The marks: merge, broad_narrow, related, different (prompt tags/near_duplicates/prompts/merge_v2.md).
+                 The marks: merge, broad_narrow, related, different (prompt prompts/tag_merges/merge_v2.md).
   recheck        Ask the LLM again about a sample of stored marks, and print the agreement. It writes no table.
   review-export  Write each `merge` mark with no decision to a review file outside git.
   review-import  Store the decisions of a filled review file in pipeline.tag_merge_decisions.
 
-After review-import, run src/torko/enrich/tags/apply_tag_merges.py. The raw answers of a run go to tags/near_duplicates/runs/<name>/,
+After review-import, run src/torko/enrich/tags/apply_tag_merges.py. The raw answers of a run go to var/runs/tag_merges/<name>/,
 which git ignores. No step writes a file into git.
 
     set -a && source .env && set +a
@@ -20,11 +20,11 @@ which git ignores. No step writes a file into git.
     python -m torko.enrich.tags.split_vote_pairs ask --sample 50
     python -m torko.enrich.tags.split_vote_pairs recheck --sample 50
     python -m torko.enrich.tags.split_vote_pairs review-export
-    python -m torko.enrich.tags.split_vote_pairs review-import tags/near_duplicates/runs/review/open_<date>.tsv --dry-run
+    python -m torko.enrich.tags.split_vote_pairs review-import var/runs/tag_merges/review/open_<date>.tsv --dry-run
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import PROMPTS, runs
 import argparse
 import csv
 import random
@@ -40,9 +40,8 @@ from torko.enrich.subjects.subject_pair_ask import DEFAULT_LLM, batches, llm_bat
 from torko.enrich.tags.tag_embed import ARMS
 from torko.enrich.tags.tag_merges import add_decisions, check_decision, load_groups, read_decisions
 
-FOLDER = REPO / "tags" / "near_duplicates"
-RUNS = FOLDER / "runs"
-PROMPT = FOLDER / "prompts" / "merge_v2.md"
+RUNS = runs("tag_merges")
+PROMPT = PROMPTS / "tag_merges" / "merge_v2.md"
 NONE = "NONE"
 MIN_SUM = 0.7
 MIN_SECOND = 0.2

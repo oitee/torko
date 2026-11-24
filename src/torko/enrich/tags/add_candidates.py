@@ -12,7 +12,7 @@ Usage (from the repo root):
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import DATA
 import argparse
 import csv
 import json
@@ -27,7 +27,7 @@ from torko.enrich.summaries.embed_summaries import nearest_tags
 from torko.enrich.summaries.extract_entities import fetch_speeches, scope_filter
 
 DEFAULT_N = 12
-GENERAL_TAGS_FILE = REPO / "tags" / "summary_tags" / "data" / "general_tags.tsv"
+GENERAL_TAGS_FILE = DATA / "tags" / "general_tags.tsv"
 SOURCES = ("dictionary", "summary_tag")
 STUB_MODEL = "rule-stub"
 

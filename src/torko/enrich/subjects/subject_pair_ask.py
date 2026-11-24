@@ -10,14 +10,15 @@ stopped run continues with the same command. A pair whose answer fails the check
 """
 from __future__ import annotations
 
-from torko.paths import REPO
 import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-PROMPTS = REPO / "tags" / "subject_groups" / "prompts"
+from torko import paths
+
+PROMPTS = paths.PROMPTS / "subjects"
 JOIN_PROMPT = "join_v1.md"
 DEFAULT_LLM = "gemini-3.8-flash"
 JUDGES = ("llm", "decision")

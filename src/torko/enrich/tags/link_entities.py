@@ -19,7 +19,7 @@ Run from the repo root:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import EVALS, results
 import argparse
 import csv
 import json
@@ -38,8 +38,8 @@ from torko.enrich.summaries.extract_entities import cell, free_stem
 from torko.enrich.tags.tag_bakeoff import read_pairs
 from torko.enrich.tags.tag_embed import ARMS, MODEL as EMBED_MODEL, embed_texts, to_pgvector
 
-FOLDER = REPO / "tags" / "linking"
-PAIRS_FILE = REPO / "tags" / "embedding_v1" / "data" / "test_pairs_v1.tsv"
+FOLDER = results("linking")
+PAIRS_FILE = EVALS / "embedding" / "test_pairs_v1.tsv"
 QUESTIONS_VERSION = "q1"
 EXACT_VERSION = "exact-match-v1"
 EXACT_MATCH, MODEL_REASON = "exact_match", "model"
@@ -420,7 +420,7 @@ def write_review(engine, ids: list[int]) -> Path:
             FROM entity_names e LEFT JOIN tags t ON t.id = e.tag_id
             WHERE e.id = ANY(:ids) ORDER BY e.link_status, e.n_speeches DESC, e.name
         """), {"ids": ids}).all()
-    out_dir = FOLDER / "results"
+    out_dir = FOLDER
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = free_stem(out_dir, f"links_{QUESTIONS_VERSION}_{date.today().isoformat()}")
     md = [f"# Link review", "", f"{len(rows)} entity names decided on {date.today().isoformat()}. "
@@ -506,7 +506,7 @@ def run_test_pairs(engine, args) -> None:
                             "warnings": "; ".join(warnings), "reason": MODEL_REASON})
     order = {p["entity_text"]: i for i, p in enumerate(pairs)}
     results.sort(key=lambda r: order[r["entity_text"]])
-    out_dir = FOLDER / "results"
+    out_dir = FOLDER
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = free_stem(out_dir, f"test_pairs_{args.model}_{QUESTIONS_VERSION}_{date.today().isoformat()}")
     with (out_dir / f"{stem}.tsv").open("w", encoding="utf-8", newline="") as f:

@@ -1,6 +1,6 @@
 # New tags
 
-This folder holds the tags that Torko adds to its tag list from the speeches themselves. Torko reads the debate transcripts of the Lok Sabha, the lower house of India's parliament, and gives tags to each speech. The first tag list came from the keywords of sansad.in (`tags/seed_tags_v1/`) and from the districts and constituencies (`tags/places/`). Some subjects that members discuss often had no tag in these lists.
+This folder holds the tags that Torko adds to its tag list from the speeches themselves. Torko reads the debate transcripts of the Lok Sabha, the lower house of India's parliament, and gives tags to each speech. The first tag list came from the keywords of sansad.in (`docs/steps/seed_tags.md`) and from the districts and constituencies (`docs/steps/places.md`). Some subjects that members discuss often had no tag in these lists.
 
 ## An example
 
@@ -13,8 +13,8 @@ The subject "Cyclone Ockhi" has 3 names and appears in more than 10 speeches of 
 | The answer of the LLM for each candidate subject | `pipeline.new_tag_answers` | `src/torko/enrich/tags/build_new_tags.py ask` |
 | The decision of a person on each answer | `pipeline.new_tag_decisions` | `src/torko/enrich/tags/build_new_tags.py review-import` |
 | The description of each new tag | `pipeline.new_tag_descriptions` | `src/torko/enrich/tags/build_new_tags.py describe` |
-| The rules of the LLM | `prompts/new_tag_v1.md` (in git) | A person |
-| The raw answers of a run, and the review files | `runs/` (git ignores it) | The script |
+| The rules of the LLM | `prompts/new_tags/new_tag_v1.md` (in git) | A person |
+| The raw answers of a run, and the review files | `var/runs/new_tags/` (git ignores it) | The script |
 
 No step writes a file into git. The three tables only take new rows. For a subject, the newest decision wins. For a tag, the newest description wins.
 
@@ -27,9 +27,9 @@ source .venv/bin/activate
 set -a && source .env && set +a
 python -m torko.enrich.tags.build_new_tags ask --dry-run          # count the candidates with no answer, call no model
 python -m torko.enrich.tags.build_new_tags ask --sample 50        # ask the LLM about 50 of them, store the answers
-python -m torko.enrich.tags.build_new_tags review-export          # write tags/new_tags/runs/review/open_<date>.tsv
-python -m torko.enrich.tags.build_new_tags review-import tags/new_tags/runs/review/open_<date>.tsv --dry-run
-python -m torko.enrich.tags.build_new_tags review-import tags/new_tags/runs/review/open_<date>.tsv
+python -m torko.enrich.tags.build_new_tags review-export          # write var/runs/new_tags/review/open_<date>.tsv
+python -m torko.enrich.tags.build_new_tags review-import var/runs/new_tags/review/open_<date>.tsv --dry-run
+python -m torko.enrich.tags.build_new_tags review-import var/runs/new_tags/review/open_<date>.tsv
 python -m torko.enrich.tags.build_new_tags describe --dry-run     # count the new tags with no description
 python -m torko.enrich.tags.build_new_tags describe               # ask the LLM for the missing descriptions
 python -m torko.enrich.tags.build_new_tags check                  # build the list and print its problems, write nothing

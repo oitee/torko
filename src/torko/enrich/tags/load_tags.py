@@ -1,6 +1,6 @@
 """Load the tag lists into the table `tags`. This script calls no model.
 
-Sources: seed_v1 (tags/seed_tags_v1/results/seed_tags_v1.tsv), places_v1 (tags/places/results/place_tags.tsv), and
+Sources: seed_v1 (data/tags/seed_tags_v1.tsv), places_v1 (data/tags/place_tags.tsv), and
 subjects_v1 (new tags from large subjects with no tag, built from the review decisions in the database by
 src/torko/enrich/tags/build_new_tags.py tag_list).
 A tag that exists keeps its id and its source. The script deletes a tag only when its own source is loaded
@@ -17,7 +17,7 @@ Run from the repo root, with .env loaded:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import DATA, REPO
 import argparse
 import csv
 from pathlib import Path
@@ -30,8 +30,8 @@ from torko.enrich.tags.link_entities import norm_name
 from torko.enrich.tags.tag_merges import Group, load_groups, merged_aliases
 
 ROOT = REPO
-SEED_FILE = ROOT / "tags" / "seed_tags_v1" / "results" / "seed_tags_v1.tsv"
-PLACES_FILE = ROOT / "tags" / "places" / "results" / "place_tags.tsv"
+SEED_FILE = DATA / "tags" / "seed_tags_v1.tsv"
+PLACES_FILE = DATA / "tags" / "place_tags.tsv"
 SOURCE = "seed_v1"
 
 # (source name, file, status of the new tags). The file None means: the list comes from the database.

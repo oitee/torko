@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS models (
 -- The unique key makes the script idempotent: a speech with a row is never sent
 -- again, whatever model made the row. model_id is metadata for review only.
 -- prompt_version names the prompt file that made the row (v1 is
--- tags/extraction_v1/prompts/extract_v1.md). A prompt file is never edited
+-- prompts/summaries/extract_v1.md). A prompt file is never edited
 -- after a row uses it, so a row of an older version is "stale".
 CREATE TABLE IF NOT EXISTS speech_extractions (
     id             BIGSERIAL PRIMARY KEY,

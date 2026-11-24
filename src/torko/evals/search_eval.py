@@ -11,7 +11,7 @@ The score is recall at 10: the known correct speeches in the top 10 results, ove
 known correct speeches. A question with no known speech is left out of the score. The denominator is the number of
 known speeches that the pool found, so the score cannot count a correct speech that no way of finding it reached.
 """
-from torko.paths import REPO
+from torko.paths import EVALS, REPO, results
 import argparse
 import csv
 import json
@@ -28,11 +28,11 @@ from torko.db.engine import get_engine  # noqa: E402
 from torko.enrich.tags import tag_search
 from torko.web.pages.common import clean_layout, resolve_tag, tag_speeches  # noqa: E402
 
-FOLDER = ROOT / "tags" / "search_eval"
-QUESTIONS = FOLDER / "data" / "questions.tsv"
-KNOWN = FOLDER / "data" / "known.tsv"
-REVIEWS = FOLDER / "data" / "reviews"
-BATCHES = FOLDER / "results" / "batches"
+FOLDER = EVALS / "search"
+QUESTIONS = FOLDER / "questions.tsv"
+KNOWN = FOLDER / "known.tsv"
+REVIEWS = FOLDER / "reviews"
+BATCHES = results("search") / "batches"
 PER_WAY = 6
 VECTOR_NEAREST = 10
 BATCH_QUESTIONS = 5
@@ -194,7 +194,7 @@ def pool(args):
                 c["text"] = window(c.pop("full_text"), words)
             reviewed.append({"id": q["id"], "query": q["query"], "rule": q["rule"], "candidates": cands})
             print(q["id"], {k: len(v) for k, v in ways.items()}, "candidates", len(cands), flush=True)
-    with open(FOLDER / "data" / "known_phrase.tsv", "w", encoding="utf-8", newline="") as f:
+    with open(FOLDER / "known_phrase.tsv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f, delimiter="\t", lineterminator="\n")
         w.writerow(["id", "speech_id"])
         w.writerows(known_rows)
@@ -238,7 +238,7 @@ def combine(args):
     a, b = read_marks("a"), read_marks("b")
     same = sum(a.get(k) == v for k, v in b.items())
     pairs = combine_marks(a, b)
-    with open(FOLDER / "data" / "known_phrase.tsv", encoding="utf-8", newline="") as f:
+    with open(FOLDER / "known_phrase.tsv", encoding="utf-8", newline="") as f:
         phrase = [(r["id"], int(r["speech_id"])) for r in csv.DictReader(f, delimiter="\t")]
     with open(KNOWN, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f, delimiter="\t", lineterminator="\n")

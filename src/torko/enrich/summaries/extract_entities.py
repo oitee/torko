@@ -6,7 +6,7 @@ from each, and writes a review file. --all takes every speech of the scope. --al
 every speech of every term. A speech with an answer is skipped, so a repeat run asks only the new speeches.
 A speech that has an extraction is skipped. --redo-stale extracts again the speeches that an older prompt
 version made. --force extracts every selected speech again.
-The prompts are in tags/extraction_v1/prompts/. --prompt v<N> picks a version. The default is the highest.
+The prompts are in prompts/summaries/. --prompt v<N> picks a version. The default is the highest.
 
 It needs GEMINI_API_KEY. Run from the repo root:
 
@@ -18,7 +18,8 @@ It needs GEMINI_API_KEY. Run from the repo root:
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import REPO, results
+from torko import paths
 import argparse
 import json
 import random
@@ -36,8 +37,7 @@ from torko.db.engine import get_engine
 from torko.llm import client as llm
 from torko.llm.client import ApiError, api_key, model_id
 
-FOLDER = REPO / "tags" / "extraction_v1"
-PROMPTS = FOLDER / "prompts"
+PROMPTS = paths.PROMPTS / "summaries"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 MAX_TOPICS = 8
 MAX_OTHERS = 8
@@ -391,11 +391,11 @@ def main() -> None:
     if not args.all and not todo:
         print("nothing new was extracted, so no review file was written", flush=True)
     elif not args.all:
-        out_dir = FOLDER / "results"
+        out_dir = results("summaries")
         out_dir.mkdir(parents=True, exist_ok=True)
         with engine.connect() as conn:
             records = load_records(conn, ids)
-        header = {"scope": label, "model": args.model, "prompt": str(prompt_file.relative_to(FOLDER.parent.parent)),
+        header = {"scope": label, "model": args.model, "prompt": str(prompt_file.relative_to(REPO)),
                   "prompt_version": version, "run_date": date.today().isoformat(),
                   "debates_sampled": len({r["debate_id"] for r in records}),
                   "debates_in_scope": debates_in_scope, "per_debate": args.per_debate,

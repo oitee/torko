@@ -15,11 +15,11 @@ It needs TYPESAFE_API_KEY. Run from the repo root:
     python -m torko.enrich.tags.judge_items --year 2019 --max-words 5000 --dry-run
     python -m torko.enrich.tags.judge_items --year 2019 --max-words 5000
     python -m torko.enrich.tags.judge_items --rethreshold --term 18 --questions q4
-    python -m torko.enrich.tags.judge_items --score tags/judging/results/2019_....tsv
+    python -m torko.enrich.tags.judge_items --score evals/judging/2019_....tsv
 """
 from __future__ import annotations
 
-from torko.paths import REPO
+from torko.paths import results
 import argparse
 import csv
 import json
@@ -36,7 +36,7 @@ from torko.llm.decision_model import (MODEL, DecisionError, StateTooLong, api_ke
                             noul_probability, noul_q, sum_is_off)
 from torko.enrich.summaries.extract_entities import cell, fetch_speeches, free_stem, scope_filter
 
-FOLDER = REPO / "tags" / "judging"
+FOLDER = results("judging")
 QUESTIONS_VERSION = "q5"
 USES = {
     "absent": "Not mentioned, or only the speaker or the Chair.",
@@ -281,7 +281,7 @@ def write_review(engine, speech_ids: list[int], label: str, model: str, prefill:
             FROM speech_items i LEFT JOIN tags g ON g.id = i.tag_id
             WHERE i.speech_id = ANY(:ids) ORDER BY i.speech_id, i.list DESC, i.position
         """), {"ids": speech_ids}).all()
-    out_dir = FOLDER / "results"
+    out_dir = FOLDER
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = free_stem(out_dir, f"{label}_{model.replace('/', '_')}_{QUESTIONS_VERSION}_{date.today().isoformat()}")
     t = Thresholds()
