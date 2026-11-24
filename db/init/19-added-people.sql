@@ -51,4 +51,4 @@ CREATE TABLE IF NOT EXISTS pipeline.added_people_seats (
 
 COMMENT ON TABLE pipeline.added_people IS 'kind: answer. A manual review. The people who speak but are on no Lok Sabha member list, to add to persons. Step: scripts/load_added_people.py.';
 COMMENT ON TABLE pipeline.rajya_sabha_links IS 'kind: answer. A manual review. The rows of the Rajya Sabha list that are a person of persons already. Step: scripts/load_added_people.py.';
-COMMENT ON TABLE pipeline.added_people_seats IS 'kind: source. From Wikipedia member lists. The seat of an added person in a term. Step: scripts/load_added_people.py.';
+COMMENT ON TABLE pipeline.added_people_seats IS 'kind: answer. A manual review, from Wikipedia member lists, with a source link. The seat of an added person in a term. Step: scripts/load_added_people.py.';

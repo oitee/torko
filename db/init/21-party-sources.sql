@@ -139,11 +139,11 @@ CREATE TABLE IF NOT EXISTS pipeline.manual_states (
     CHECK (source_url IS NOT NULL OR note IS NOT NULL)
 );
 
-COMMENT ON TABLE pipeline.party_codes IS 'kind: source. A manual review. A Wikipedia party name and its party code. Step: scripts/build_party_history.py.';
-COMMENT ON TABLE pipeline.state_names IS 'kind: source. A manual review. Each spelling of a state and its fixed name. Step: scripts/load_party_history.py.';
+COMMENT ON TABLE pipeline.party_codes IS 'kind: answer. A manual review. A Wikipedia party name and its party code. Step: scripts/build_party_history.py.';
+COMMENT ON TABLE pipeline.state_names IS 'kind: answer. A manual review. Each spelling of a state and its fixed name. Step: scripts/load_party_history.py.';
 COMMENT ON TABLE pipeline.party_colours IS 'kind: built. From the legends of the Wikipedia member lists. The colour of each party. Step: scripts/build_party_colours.py.';
-COMMENT ON TABLE pipeline.party_manual IS 'kind: source. A manual review, with a source link. The party of a (member, term) pair that the build cannot match. Step: scripts/build_party_history.py.';
-COMMENT ON TABLE pipeline.party_events IS 'kind: source. A manual review. The party at the election where a source was wrong, and the formal changes of party with a date. Step: scripts/load_party_history.py.';
+COMMENT ON TABLE pipeline.party_manual IS 'kind: answer. A manual review, with a source link. The party of a (member, term) pair that the build cannot match. Step: scripts/build_party_history.py.';
+COMMENT ON TABLE pipeline.party_events IS 'kind: answer. A manual review. The party at the election where a source was wrong, and the formal changes of party with a date. Step: scripts/load_party_history.py.';
 COMMENT ON TABLE pipeline.party_changes IS 'kind: source. From the Wikipedia notes. Each change of party inside a term, the record behind party_events. No step reads it.';
-COMMENT ON TABLE pipeline.non_member_parties IS 'kind: source. A manual review. The party of a speaker with no Lok Sabha seat in the term. Step: scripts/load_party_history.py.';
-COMMENT ON TABLE pipeline.manual_states IS 'kind: source. A manual review, with a source link. The state of a (member, term) pair with no state from the sources. Step: scripts/load_party_history.py.';
+COMMENT ON TABLE pipeline.non_member_parties IS 'kind: answer. A manual review. The party of a speaker with no Lok Sabha seat in the term. Step: scripts/load_party_history.py.';
+COMMENT ON TABLE pipeline.manual_states IS 'kind: answer. A manual review, with a source link. The state of a (member, term) pair with no state from the sources. Step: scripts/load_party_history.py.';
