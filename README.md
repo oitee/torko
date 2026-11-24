@@ -156,7 +156,7 @@ You need Python 3, Docker, and Node.js 22.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e '.[dev,subjects]'
+pip install -e '.[dev,subjects]'      # or: make install
 cd web && npm install && cd ..
 ```
 
@@ -174,7 +174,7 @@ docker compose up -d
 
 ### 2. Load the data
 
-The database starts empty. Run these four commands one time, in this order.
+The database starts empty. Run these four commands one time, in this order. `make rebuild-empty-db` runs the same steps, and it refuses a database that already holds speeches.
 
 ```bash
 python -m torko.identity.load_roster
@@ -188,7 +188,7 @@ python -u -m torko.ingest.populate_speeches
 3. The third script reads the stored HTML and writes the speaking turns.
 4. The fourth script groups the turns into speeches.
 
-The tag steps are in `src/torko/enrich/`. Each step needs an LLM key in `.env`. Each step has a page in `docs/steps/` with its commands.
+The tag steps are in `src/torko/enrich/`. Each step needs an LLM key in `.env`. Each step has a page in `docs/steps/` with its commands. `make help` lists the run targets. `make daily` runs the daily update on the new debates: it fetches them, and it takes each new debate through each step in order. Each paid step stops before its first call when its token estimate is above its limit in `config/token_limits.toml`.
 
 ### 3. Start the site
 
@@ -263,6 +263,8 @@ psql -c "SELECT n.nspname, c.relname, obj_description(c.oid, 'pg_class') FROM pg
 | `data/` | Hand-made inputs: the tag lists, the text repairs, the Home page samples, and the saved party pages. |
 | `docs/steps/` | One page for each tag step: what it does, its inputs, and its commands. |
 | `var/` | Everything that a run writes: review files, raw model answers, and the prebuilt API answers. Git ignores it. |
+| `config/` | The token limit of each paid step for one run. |
+| `Makefile` | The run order: the daily update, its stages, and the rebuild of a new database. |
 | `db/init/` | The SQL that creates the database tables. `15-schemas.sql` puts each table in its schema. |
 | `web/` | The public site (React). |
 | `tests/` | The Python tests. `tests/data/` holds frozen real cases. |
