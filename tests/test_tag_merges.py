@@ -20,7 +20,7 @@ def test_a_chain_goes_into_its_last_tag():
 def test_a_loop_needs_a_target_row():
     loop = [m("Encroachment", "Land Encroachment"), m("Land Encroachment", "Unauthorized Encroachments"),
             m("Unauthorized Encroachments", "Encroachment")]
-    with pytest.raises(ValueError, match="needs a row"):
+    with pytest.raises(ValueError, match="needs a target row in pipeline.tag_merge_decisions"):
         resolve(loop, [])
     [g] = resolve(loop, [{"target": "Land Encroachment", "new_name": ""}])
     assert g.target == "Land Encroachment" and g.members == ["Encroachment", "Unauthorized Encroachments"]
@@ -28,7 +28,7 @@ def test_a_loop_needs_a_target_row():
 
 def test_a_tag_with_two_targets_joins_both_into_one_group():
     rows = [m("SC&ST", "Scheduled Castes and Scheduled Tribes"), m("SC&ST", "SC & ST Welfare")]
-    with pytest.raises(ValueError, match="needs a row"):
+    with pytest.raises(ValueError, match="needs a target row in pipeline.tag_merge_decisions"):
         resolve(rows, [])
     [g] = resolve(rows, [{"target": "Scheduled Castes and Scheduled Tribes", "new_name": ""}])
     assert g.members == ["SC & ST Welfare", "SC&ST"]

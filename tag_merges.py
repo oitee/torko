@@ -5,6 +5,9 @@ for example A -> B -> C. All tags that the rows join form one group, and the who
 A group with exactly one tag that is never a tag_from keeps that tag. Any other group needs a target row,
 which names its kept tag. A target row can also give the kept tag a new name.
 
+A person chooses the kept tag of such a group. No count chooses it. The tag with the most debates is often an old
+name: "Bombay" can have more debates than "Mumbai", but "Mumbai" is the correct name today.
+
 The rows come from the table pipeline.tag_merge_decisions, which holds each decision of a manual review. The table
 only takes new rows. For each pair, the newest row of `merge` or `no` wins. For each kept tag, the newest `target`
 row wins.
@@ -63,7 +66,7 @@ def resolve(merges: list[dict], targets: list[dict]) -> list[Group]:
         else:
             sinks = sorted(tags - sources)
             if len(sinks) != 1:
-                raise ValueError(f"the group {sorted(tags)} needs a row in the group targets file")
+                raise ValueError(f"the group {sorted(tags)} needs a target row in pipeline.tag_merge_decisions")
             target = sinks[0]
         rows = [r for r in merges if r["tag_from"] in tags]
         names = {r["new_name"] for r in rows if r.get("new_name")} - {target}
