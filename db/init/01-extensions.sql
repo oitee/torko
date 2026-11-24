@@ -7,9 +7,9 @@
 -- Each file shows the CURRENT shape of its tables. Only 15-schemas.sql holds ALTER statements: it moves the tables.
 -- To change the schema:
 --   1. Edit the CREATE statement in the file of that area.
---   2. Run the matching ALTER statement by hand on each existing database.
--- A production server gets a copy of a whole database (schema and data
--- together), so it never needs the ALTER statements.
+--   2. Run the matching ALTER statement by hand on each existing database
+-- The server holds the master copy of the data, and no whole copy of the database goes there once there's any change
+-- So each change must also run on the server, after a full dump of the server database.
 --
 -- The files:
 --   01-extensions.sql          the two extensions
