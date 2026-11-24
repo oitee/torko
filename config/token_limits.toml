@@ -1,0 +1,28 @@
+# The hard limit of each paid step for one run, in tokens (step 3.2 of the daily job spec).
+#
+# A step estimates its tokens from its count before the first call. When the estimate is above the limit, the step
+# stops with no call and exits with an error. The estimate counts every token that the provider bills: input, output,
+# and thinking.
+#
+# Example. On 23 October 2026, one run of link_entities with no list of names asked again about 41,955 old names, for
+# about $4. A sitting day has about 50 new names. With the limit below, that run stops before its first call.
+#
+# The first limits are guesses: the largest sitting day of term 18 (272 speeches of 50 or more words) with the
+# measured tokens of each unit, times 2. Measure the real counts after the first 10 runs, and change the limits.
+#
+# To allow one larger run, for example the first run on a backlog, set TORKO_TOKEN_SCALE (a number that multiplies
+# every limit), or pass --max-tokens to one step.
+
+[limits]
+resolve_labels = 200_000        # about 1,900 tokens for each label that needs the decision model
+extract_entities = 1_500_000    # about 1,723 tokens + 1 token for each word of the speech, + 342 output
+embed_summaries = 100_000       # about 150 tokens for each summary
+judge_items = 1_500_000         # about 2,600 tokens for each speech
+link_entities = 400_000         # about 1,000 tokens for each new name
+extract_bills = 150_000         # about 9,000 tokens for each government-bill debate
+judge_bills = 100_000           # about 1,500 tokens for each bill name
+merge_bills = 100_000           # pairs of bill names, and the joined summary of a bill
+judge_stances = 500_000         # about 2,400 tokens for each pair of a speech and a bill
+extract_arguments = 600_000     # about 4,400 tokens for each pair of a speech and a bill
+group_arguments = 400_000       # the whole list of points of each changed bill side
+embed_arguments = 100_000       # about 60 tokens for each point

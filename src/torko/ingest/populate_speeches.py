@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from torko.db.engine import get_engine
 from torko.db.debate_store import read_debate_ids
+from torko.jobs import status
 from torko.ingest.speech_stitch import check_integrity, stitch_turns
 
 
@@ -77,7 +78,11 @@ def main() -> None:
         action="store_true",
         help="check speeches against turns and exit non-zero on drift; write nothing",
     )
+    ap.add_argument("--pending", action="store_true",
+                    help="only the debates that the update job registered and did not parse yet (stage fetched)")
     args = ap.parse_args()
+    if args.pending and (args.debate_ids_file or args.loksabha):
+        raise SystemExit("use --pending alone, with no --debate-ids-file and no --loksabha")
 
     engine = get_engine()
 
@@ -92,6 +97,10 @@ def main() -> None:
         if args.debate_ids_file:
             where.append("d.id = ANY(:ids)")
             params["ids"] = read_debate_ids(args.debate_ids_file)
+        if args.pending:
+            # An empty list selects no debate. It must never fall back to every debate.
+            where.append("d.id = ANY(:ids)")
+            params["ids"] = status.pending_debates(conn, "parsed")
         if where:
             q += " WHERE " + " AND ".join(where)
         q += " ORDER BY t.debate_id"

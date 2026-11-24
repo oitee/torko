@@ -36,6 +36,7 @@ from sqlalchemy import text
 from torko.db.engine import get_engine
 from torko.llm import client as llm
 from torko.llm.client import ApiError, api_key, model_id
+from torko.jobs import guard, status as job_status
 
 PROMPTS = paths.PROMPTS / "summaries"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -321,9 +322,15 @@ def main() -> None:
     ap.add_argument("--force", action="store_true",
                     help="extract again every selected speech, also the speeches done with this prompt version")
     ap.add_argument("--dry-run", action="store_true", help="print the counts and a token estimate, call no model")
+    ap.add_argument("--pending", action="store_true",
+                    help="every qualifying speech of the debates that wait for the stage `summarised` in the update job")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     args = ap.parse_args()
-    if args.year is None and args.term is None and not args.all:
-        ap.error("give --year or --term, or --all for every term")
+    if args.pending and (args.year is not None or args.term is not None):
+        ap.error("--pending selects its own debates: give no --year and no --term")
+    if args.year is None and args.term is None and not args.all and not args.pending:
+        ap.error("give --year or --term, or --all for every term, or --pending")
+    args.all = args.all or args.pending   # the pending speeches are never a sample
 
     versions = prompt_versions(PROMPTS)
     version = args.prompt or next(reversed(versions))
@@ -335,6 +342,9 @@ def main() -> None:
     where, params = scope_filter(args.year, args.term)
     engine = get_engine()
     with engine.connect() as conn:
+        if args.pending:
+            label = "pending"
+            where, params = "d.id = ANY(:pending)", {"pending": job_status.pending_debates(conn, "summarised")}
         ids, debates_in_scope = select_speech_ids(conn, where, params, args)
         rows = conn.execute(text("""
             SELECT e.speech_id, e.prompt_version, m.name = 'rule-stub' AS is_stub
@@ -355,6 +365,7 @@ def main() -> None:
           f"Over {args.max_words} words, not selected: {over}.", flush=True)
     print(f"Prompt {version} ({prompt_file.name}). Estimate: about {est['input']:,} input tokens and "
           f"{est['output']:,} output tokens with {args.model}.", flush=True)
+    guard.check("extract_entities", est["input"] + est["output"], args.max_tokens)
     if args.dry_run:
         return
 
@@ -403,6 +414,8 @@ def main() -> None:
         stem = free_stem(out_dir, f"{label}_seed{args.seed}_{args.model}_{date.today().isoformat()}")
         (out_dir / f"{stem}.md").write_text(review_markdown(records, header) + "\n", encoding="utf-8")
         print(f"review file: {out_dir / stem}.md ({len(records)} of {len(ids)} speeches have an extraction)", flush=True)
+    if todo and failed:
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 if __name__ == "__main__":

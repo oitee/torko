@@ -17,11 +17,25 @@ from pathlib import Path
 
 ROOT = REPO
 
+from sqlalchemy import text  # noqa: E402
+
 from torko.db.engine import get_engine  # noqa: E402
 from torko.llm.decision_model import MODEL, api_key, decide  # noqa: E402
 from torko.identity import gate, resolver, store  # noqa: E402
 from torko.identity.pacing import Pace  # noqa: E402
 from torko.identity.plan import plan_all  # noqa: E402
+from torko.jobs import guard, status as job_status  # noqa: E402
+
+
+TOKENS_PER_LABEL = 1_900   # measured: one question with about 30 people
+
+
+def pending_labels(conn) -> set[tuple[int, str]]:
+    """The (term, label) pairs of the unnamed turns in the debates that wait for the stage `named`."""
+    return {(r.term, " ".join(r.label.split())) for r in conn.execute(text("""
+        SELECT DISTINCT d.loksabha AS term, t.speaker_label AS label FROM turns t JOIN debates d ON d.id = t.debate_id
+        WHERE d.id = ANY(:ids) AND t.person_id IS NULL AND t.role_id IS NULL AND t.speaker_label IS NOT NULL"""),
+        {"ids": job_status.pending_debates(conn, "named")})}
 
 
 def selected(rows, path):
@@ -44,7 +58,9 @@ def main() -> None:
     ap.add_argument("--limit", type=float, default=gate.DEFAULT_LIMIT)
     ap.add_argument("--max-options", type=int, default=30, help="people in one question; tokens grow with this")
     ap.add_argument("--outside-options", type=int, default=10)
-    ap.add_argument("--max-tokens", type=int, help="stop when the input tokens of this run reach this number")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
+    ap.add_argument("--pending", action="store_true",
+                    help="only the labels of the debates that wait for the stage `named` in the update job")
     ap.add_argument("--max-failures", type=int, default=5, help="stop after this many failed calls in a row")
     ap.add_argument("--dry-run", action="store_true", help="build the options, call no model, store nothing")
     args = ap.parse_args()
@@ -52,6 +68,9 @@ def main() -> None:
     engine = get_engine()
     with engine.connect() as conn:
         rows = selected(store.unnamed_labels(conn), args.terms_labels)
+        if args.pending:
+            wanted = pending_labels(conn)
+            rows = [r for r in rows if (r.term, r.label) in wanted]
         seated, outside = store.load_entries(conn)
         done = store.stored_hashes(conn, resolver.DECIDED_BY, resolver.PROMPT_VERSION)
     names = {e.key: e.name for e in outside}
@@ -66,6 +85,7 @@ def main() -> None:
             jobs.append((plan.row, plan.parsed, plan.options))
     jobs.sort(key=lambda job: -job[0].words)  # If the budget ends, the largest labels are done.
     print(f"{len(rows)} labels. By rule: {len(instant)}. For the model: {len(jobs)}.", flush=True)
+    max_tokens = guard.check("resolve_labels", len(jobs) * TOKENS_PER_LABEL, args.max_tokens)
     if args.dry_run:
         return
 
@@ -109,12 +129,14 @@ def main() -> None:
             finished += 1
             if finished % 100 == 0:
                 print(f"{finished} of {len(jobs)}, {tokens:,} input tokens", flush=True)
-            if args.max_tokens and tokens >= args.max_tokens:
+            if tokens >= max_tokens:
                 stop = f"the input tokens reached {tokens:,}"
                 pool.shutdown(wait=False, cancel_futures=True)
                 break
     print(f"Done. Model: {MODEL}. Answers: {finished} of {len(jobs)}. Failed: {failed}. Input tokens: {tokens:,}. "
           f"Stopped because: {stop or 'nothing, the run finished'}.", flush=True)
+    if stop or failed:
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 if __name__ == "__main__":

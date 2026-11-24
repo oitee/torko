@@ -15,6 +15,7 @@ from torko.ingest.debate_fetch import (
 from torko.ingest.debate_fetch_legacy import looks_legacy, split_by_speaker_legacy
 from torko.db.db_roster import load_db_roster
 from torko.db.debate_store import read_debate_ids
+from torko.jobs import status
 from torko.identity.label_attribution import build_unique_index, label_alias_person, resolve_label_to_person
 
 
@@ -72,7 +73,11 @@ def main() -> None:
         help="parse only the debates in this file (one debates.id per line). The speeches of "
              "other debates keep their ids. Then run populate_speeches.py with the same file",
     )
+    ap.add_argument("--pending", action="store_true",
+                    help="only the debates that the update job registered and did not parse yet (stage fetched)")
     args = ap.parse_args()
+    if args.pending and args.debate_ids_file:
+        raise SystemExit("use --pending or --debate-ids-file, not both")
 
     engine = get_engine()
     roster_cache: dict[int, list] = {}
@@ -92,6 +97,10 @@ def main() -> None:
         if args.debate_ids_file:
             query += " WHERE id = ANY(:ids)"
             params["ids"] = read_debate_ids(args.debate_ids_file)
+        elif args.pending:
+            # An empty list selects no debate. It must never fall back to every debate.
+            query += " WHERE id = ANY(:ids)"
+            params["ids"] = status.pending_debates(conn, "parsed")
         query += " ORDER BY id"
         if args.limit:
             query += f" LIMIT {int(args.limit)}"

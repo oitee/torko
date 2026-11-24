@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from torko.db.engine import get_engine
 from torko.enrich.tags.tag_embed import MODEL, embed_texts, to_pgvector
+from torko.jobs import guard
 
 TASK_TYPE = "SEMANTIC_SIMILARITY"
 CHUNK = 2000
@@ -30,6 +31,7 @@ def md5(body: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     args = ap.parse_args()
     eng = get_engine()
     with eng.connect() as conn:
@@ -39,6 +41,7 @@ def main() -> None:
             WHERE a.quote_found ORDER BY a.id""")).all()
     todo = [(i, p) for i, p, h in rows if h != md5(p)]
     print(f"{len(rows)} points, {len(todo)} need a vector")
+    guard.check("embed_arguments", sum(len(p) for _, p in todo) // 4, args.max_tokens)
     if args.dry_run or not todo:
         return
     for start in range(0, len(todo), CHUNK):

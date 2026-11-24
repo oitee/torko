@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import text
 
 ROOT = Path(__file__).resolve().parent.parent
-KINDS = ("source", "answer", "built", "site state", "view")
+KINDS = ("source", "answer", "built", "site state", "job state", "view")
 SCHEMAS = ("pipeline", "app", "live")
 
 

@@ -37,6 +37,9 @@ from torko.llm.decision_model import MODEL, DecisionError, api_key, choice_proba
 from torko.enrich.summaries.extract_entities import cell, free_stem
 from torko.enrich.tags.tag_bakeoff import read_pairs
 from torko.enrich.tags.tag_embed import ARMS, MODEL as EMBED_MODEL, embed_texts, to_pgvector
+from torko.jobs import guard, status as job_status
+
+TOKENS_PER_NAME = 1_000   # measured: about 1,000 input tokens for each name that the decision model decides
 
 FOLDER = results("linking")
 PAIRS_FILE = EVALS / "embedding" / "test_pairs_v1.tsv"
@@ -329,6 +332,13 @@ def run_links(engine, args) -> None:
             if needs_decision(r, version, tags.version, args.force, exact_tag(tags.exact, r["norm_name"]))]
     if args.name_ids:
         todo = only_these(todo, read_ids(args.name_ids), tags.exact)
+    elif args.pending:
+        # The names of the kept items of the pending speeches. The exact match rule links the other names at no cost.
+        with engine.connect() as conn:
+            pending_names = set(conn.execute(text(
+                "SELECT DISTINCT entity_name_id FROM speech_items WHERE kept AND speech_id = ANY(:s) "
+                "AND entity_name_id IS NOT NULL"), {"s": job_status.pending_speech_ids(conn, "tagged")}).scalars())
+        todo = only_these(todo, pending_names, tags.exact)
     unregistered = 0
     with engine.connect() as conn:
         unregistered = conn.execute(text(
@@ -338,10 +348,11 @@ def run_links(engine, args) -> None:
           f"Tag set version {tags.version}.", flush=True)
     if args.dry_run:
         print_rule_report(rows, tags, todo)
-    if args.dry_run or not todo:
-        return
     if args.limit:
         todo = todo[:args.limit]
+    guard.check("link_entities", len(split_by_rule(todo, tags.exact)[1]) * TOKENS_PER_NAME, args.max_tokens)
+    if args.dry_run or not todo:
+        return
 
     by_rule, todo = split_by_rule(todo, tags.exact)
     with engine.begin() as conn:
@@ -410,6 +421,8 @@ def run_links(engine, args) -> None:
     if not args.no_review:
         path = write_review(engine, [r["id"] for r in by_rule] + [r["id"] for r, _, _ in jobs])
         print(f"review files: {path}.md and {path}.tsv", flush=True)
+    if counts["failed"]:
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 def write_review(engine, ids: list[int]) -> Path:
@@ -538,11 +551,17 @@ def main() -> None:
     ap.add_argument("--force", action="store_true", help="decide again every name, also those done with this version")
     ap.add_argument("--dry-run", action="store_true", help="print the counts, register nothing, call no model")
     ap.add_argument("--name-ids", type=Path, help="decide only these entity name IDs, plus the exact match rule")
+    ap.add_argument("--pending", action="store_true",
+                    help="decide only the names of the debates that wait for the stage `tagged` in the update job, "
+                         "plus the exact match rule")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     ap.add_argument("--no-review", action="store_true", help="write no review file")
     ap.add_argument("--count-only", action="store_true",
                     help="with --test-pairs: print how many pairs link by the rule and how many need a model call, then stop")
     ap.add_argument("--test-pairs", action="store_true", help="run on the hand-made test pairs, write nothing to the database")
     args = ap.parse_args()
+    if args.pending and args.name_ids:
+        ap.error("use --pending or --name-ids, not both")
     engine = get_engine()
     if args.test_pairs:
         run_test_pairs(engine, args)

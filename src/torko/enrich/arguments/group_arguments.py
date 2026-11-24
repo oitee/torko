@@ -33,8 +33,11 @@ from torko.enrich.arguments import argument_group as ag
 from torko.llm.client import ApiError, api_key, generate, model_id
 from torko.db.engine import get_engine
 from torko.paths import results
+from torko.jobs import guard
 
 DEFAULT_MODEL = "gemini-3.8-flash"
+TOKENS_PER_POINT = 150   # each point is in the input, and its number is in the answer
+TOKENS_PER_LIST = 4_000  # the prompt, the labels, the thinking, and the join call of a long list
 RESULTS = results("arguments")
 SCHEMA = {"type": "object", "properties": {"groups": {"type": "array", "items": {
     "type": "object", "properties": {"label": {"type": "string"}, "points": {"type": "array", "items": {"type": "integer"}}},
@@ -98,6 +101,7 @@ def run_changed(eng, lists: dict, prompts: dict, version: str, merge_version: st
     print(f"{len(lists)} lists. Changed: {len(keys)}: {len(single)} with one point (no call), {len(calls)} to ask, "
           f"{sum(inputs[k]['n'] for k in calls)} points. Model {args.model}, prompts {version} and {merge_version}.",
           flush=True)
+    guard.check("group_arguments", sum(inputs[k]["n"] * TOKENS_PER_POINT + TOKENS_PER_LIST for k in calls), args.max_tokens)
     if args.dry_run or not keys:
         return
     with eng.begin() as conn:
@@ -123,6 +127,8 @@ def run_changed(eng, lists: dict, prompts: dict, version: str, merge_version: st
         stored += 1
         print(f"{k}: {item['n']} points -> {len(groups)} groups", flush=True)
     print(f"Stored {len(single)} lists with one point and {stored} asked lists. Refused: {failed}.", flush=True)
+    if failed:
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 def main() -> None:
@@ -139,6 +145,8 @@ def main() -> None:
     ap.add_argument("--tries", type=int, default=3)
     ap.add_argument("--store", action="store_true")
     ap.add_argument("--dry-run", action="store_true", help="with --changed: print the counts, call no model")
+    ap.add_argument("--max-tokens", type=int, help="with --changed: the token limit of this run, in place of "
+                                                   "config/token_limits.toml")
     args = ap.parse_args()
     version = args.prompt or ag.latest_prompt_version("group")
     merge_version = args.merge_prompt or ag.latest_prompt_version("merge")

@@ -35,6 +35,9 @@ from torko.db.engine import get_engine
 from torko.llm.decision_model import (MODEL, DecisionError, StateTooLong, api_key, choice_probabilities, choice_q, decide,
                             noul_probability, noul_q, sum_is_off)
 from torko.enrich.summaries.extract_entities import cell, fetch_speeches, free_stem, scope_filter
+from torko.jobs import guard, status as job_status
+
+TOKENS_PER_SPEECH = 2_600   # measured on 17,293 speeches on 6 November 2026: 44.0 million input tokens
 
 FOLDER = results("judging")
 QUESTIONS_VERSION = "q5"
@@ -358,7 +361,9 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=100,
                     help="speeches read from the database at a time; a batch waits for its slowest call")
     ap.add_argument("--max-failures", type=int, default=5, help="stop after this many failed calls in a row")
-    ap.add_argument("--max-tokens", type=int, help="stop when the input tokens of this run reach this number")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
+    ap.add_argument("--pending", action="store_true",
+                    help="the speeches of the debates that wait for the stage `tagged` in the update job (implies --all)")
     ap.add_argument("--force", action="store_true", help="judge again the items done with this version")
     ap.add_argument("--dry-run", action="store_true", help="print the counts, call no model")
     ap.add_argument("--rethreshold", action="store_true", help="compute `kept` again from the stored probabilities")
@@ -369,6 +374,12 @@ def main() -> None:
     engine = get_engine()
     t = Thresholds(args.keep_llm, args.keep_other, args.keep_refers)
     version = judged_by(args.model, args.questions)
+    if args.pending and (args.speech_ids or args.year or args.term):
+        raise SystemExit("--pending selects its own speeches: give no --speech-ids, --year, or --term")
+    if args.pending:
+        args.all = True   # a pending run writes no review file
+        with engine.connect() as conn:
+            args.speech_ids = ",".join(map(str, job_status.pending_speech_ids(conn, "tagged"))) or "-1"
     if args.speech_ids:
         where, params = "s.id = ANY(:ids)", {"ids": [int(x) for x in args.speech_ids.split(",")]}
     else:
@@ -385,12 +396,13 @@ def main() -> None:
         raise SystemExit(f"only question version {QUESTIONS_VERSION} can judge; --questions works with "
                          "--rethreshold and --score")
     label = (f"LS{args.term}" if args.term else str(args.year) if args.year else
-             "sample" if args.speech_ids else "all")
+             "pending" if args.pending else "sample" if args.speech_ids else "all")
     with engine.connect() as conn:
         todo, done = select_items(conn, where, params, version, args.force)
     n_items = sum(len(v) for v in todo.values())
     print(f"{label}: {len(todo)} speeches with {n_items} items to judge. Already judged with {version}: {done}.",
           flush=True)
+    max_tokens = guard.check("judge_items", len(todo) * TOKENS_PER_SPEECH, args.max_tokens)
     if args.dry_run or not todo:
         return
 
@@ -398,10 +410,10 @@ def main() -> None:
     ids = list(todo)
     stored = failed = kept_total = 0
     states = {"speech": 0, "summary": 0}
-    guard = RunGuard(args.max_failures, args.max_tokens)
+    run_guard = RunGuard(args.max_failures, max_tokens)
     stopping = False
     for batch_ids in batches(ids, args.batch_size):
-        if guard.reason:
+        if run_guard.reason:
             break
         with engine.connect() as conn:
             speeches = {s["speech_id"]: s for s in fetch_speeches(conn, batch_ids)}
@@ -422,25 +434,27 @@ def main() -> None:
                 except DecisionError as exc:
                     failed += 1
                     print(f"  speech {sid}: failed, nothing written ({exc!s:.200})", flush=True)
-                    guard.failure()
+                    run_guard.failure()
                 else:
                     stored += 1
                     states[state_kind] += 1
-                    guard.success((data.get("usage") or {}).get("input_tokens") or 0)
+                    run_guard.success((data.get("usage") or {}).get("input_tokens") or 0)
                     print(f"  speech {sid}: {len(todo[sid])} items, state {state_kind} "
                           f"({stored + failed}/{len(ids)})", flush=True)
-                if guard.reason and not stopping:
+                if run_guard.reason and not stopping:
                     # Cancel the calls that have not started. The calls in flight are paid for,
                     # so the loop still stores their answers.
                     stopping = True
                     for f in futures:
                         f.cancel()
-                    print(f"STOP: {guard.reason}. The speeches not reached stay unjudged.", flush=True)
+                    print(f"STOP: {run_guard.reason}. The speeches not reached stay unjudged.", flush=True)
     print(f"judged {stored} speeches, failed {failed}. Kept {kept_total} of the items in the judged speeches. "
-          f"State: speech {states['speech']}, summary {states['summary']}. Input tokens {guard.tokens:,}.", flush=True)
+          f"State: speech {states['speech']}, summary {states['summary']}. Input tokens {run_guard.tokens:,}.", flush=True)
     if not args.all:
         path = write_review(engine, ids, label, args.model, read_marks(args.prefill) if args.prefill else None)
         print(f"review files: {path}.md and {path}.tsv", flush=True)
+    if failed or run_guard.reason:
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 if __name__ == "__main__":

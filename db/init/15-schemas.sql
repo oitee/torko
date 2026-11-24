@@ -19,6 +19,8 @@
 --   answer      model answers or manual decisions. A run again costs money or a review, so each backup must hold them.
 --   built       a script builds it from other tables and files at no model cost. The comment names the script.
 --   site state  rows that the site writes while it runs.
+--   job state   the record of the daily update job: its runs and the stage of each new debate. Each backup
+--               must hold it, so that a restored job does not do the same work again.
 --   view        a view: it holds no rows.
 --
 -- On an existing database, run this file one time, after a full dump. ALTER ... SET SCHEMA changes no data.
@@ -112,7 +114,7 @@ COMMENT ON TABLE app.debates IS 'kind: source. The debates as fetched from sansa
 COMMENT ON TABLE app.speeches IS 'kind: built. The turns of one member in one run, grouped. Step: src/torko/ingest/populate_speeches.py.';
 COMMENT ON TABLE app.turns IS 'kind: built. The speaking turns that the parser reads from debates. Step: src/torko/ingest/populate_turns.py. The names also use the answers in pipeline.label_aliases, and data/turn_text_repairs.tsv.';
 COMMENT ON TABLE app.speech_search IS 'kind: built. The word index of each speech for the search. Step: src/torko/web/build_speech_search.py.';
-COMMENT ON TABLE app.models IS 'kind: answer. The name of each model that wrote an answer. Step: llm.py adds a row at the first answer of a model.';
+COMMENT ON TABLE app.models IS 'kind: answer. The name of each model that wrote an answer. Step: src/torko/llm/client.py adds a row at the first answer of a model.';
 COMMENT ON TABLE app.tags IS 'kind: answer. The tag list, from an LLM run and a manual review. Step: src/torko/enrich/tags/load_tags.py.';
 COMMENT ON TABLE app.tag_embeddings IS 'kind: answer. The vector of each tag. Each vector is a paid model call. Step: src/torko/enrich/tags/embed_tags.py.';
 COMMENT ON TABLE app.tag_related IS 'kind: built. The related tags of each tag. Step: src/torko/web/build_tag_related.py.';

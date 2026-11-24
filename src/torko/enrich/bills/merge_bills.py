@@ -45,6 +45,7 @@ from sqlalchemy import text
 from torko.enrich.bills.bill_extract import bill_key
 from torko.db.engine import get_engine
 from torko.llm.client import ApiError, api_key, generate, model_id
+from torko.jobs import guard
 
 ROOT = REPO
 PROMPTS = paths.PROMPTS / "bills"
@@ -265,7 +266,11 @@ def answered_pairs(rows: list[dict], judged_by: str) -> set[frozenset]:
     return {frozenset((row["key_a"], row["key_b"])) for row in rows if row["judged_by"] == judged_by}
 
 
-def judge(conn, workers: int) -> dict[str, int]:
+TOKENS_PER_PAIR = 1_000         # the two names and their debates, for the decision model
+TOKENS_PER_JOIN_OUTPUT = 2_500  # the joined summary and the thinking of the LLM, for each bill
+
+
+def judge(conn, workers: int, max_tokens: int | None = None, dry_run: bool = False) -> dict[str, int]:
     from torko.llm.decision_model import MODEL, DecisionError, api_key as decision_api_key, choice_probabilities, choice_q, decide
 
     bills = kept_bills(conn)
@@ -274,6 +279,10 @@ def judge(conn, workers: int) -> dict[str, int]:
     done = answered_pairs(old, f"{MODEL} {QUESTIONS_VERSION}")
     todo = [(id_a, id_b, similarity) for id_a, id_b, similarity in pairs
             if frozenset((bills[id_a]["bill_key"], bills[id_b]["bill_key"])) not in done]
+    print(f"{len(pairs)} candidate pairs. To ask: {len(todo)}.", flush=True)
+    guard.check("merge_bills", len(todo) * TOKENS_PER_PAIR, max_tokens)
+    if dry_run or not todo:
+        return {"candidates": len(pairs), "asked": 0, "failed": 0}
     key = decision_api_key()
     question = {"same": choice_q("Are Name A and Name B one bill?", SAME)}
 
@@ -356,7 +365,7 @@ def join_one(conn, bill, summaries: list[str], model: str, system: str, key: str
     return summary
 
 
-def join_all(engine, model: str, dry_run: bool) -> dict[str, int]:
+def join_all(engine, model: str, dry_run: bool, max_tokens: int | None = None) -> dict[str, int]:
     with engine.connect() as conn:
         found = bill_summaries(conn)
         bills = conn.execute(text("SELECT id, name, year, summary_model_id, summary_input_sha256 FROM bills "
@@ -364,6 +373,8 @@ def join_all(engine, model: str, dry_run: bool) -> dict[str, int]:
     todo = bills_to_join(found, bills)
     print(f"Bills with two or more summaries: {sum(len(s) > 1 for s in found.values())}. To join: {len(todo)}, "
           f"{sum(len(found[b.id]) for b in todo)} summaries. Model {model}.", flush=True)
+    chars = sum(len(s) for b in todo for s in found[b.id])
+    guard.check("merge_bills", chars // 4 + len(todo) * TOKENS_PER_JOIN_OUTPUT, max_tokens)
     if dry_run or not todo:
         return {"joined": 0, "failed": 0}
     system = (PROMPTS / f"{SUMMARY_PROMPT_VERSION}.md").read_text(encoding="utf-8")
@@ -413,7 +424,8 @@ def main() -> None:
     mode.add_argument("--join-all", action="store_true", help="join each bill whose summaries are not joined or changed")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--dry-run", action="store_true", help="with --join-all: print the count, call no model")
+    ap.add_argument("--dry-run", action="store_true", help="with --join-all or --judge: print the count, call no model")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     args = ap.parse_args()
     if args.join_sample is not None and not 1 <= args.join_sample <= MAX_JOIN_SAMPLE:
         ap.error(f"--join-sample must be 1 to {MAX_JOIN_SAMPLE}")
@@ -427,12 +439,14 @@ def main() -> None:
             print(f"  {similarity:.2f}  {bills[id_a]['name']}  |  {bills[id_b]['name']}  ({bills[id_a]['year']})")
         return
     if args.join_all:
-        result = join_all(engine, args.model, args.dry_run)
+        result = join_all(engine, args.model, args.dry_run, args.max_tokens)
         print(", ".join(f"{name}: {v}" for name, v in result.items()))
+        if result["failed"]:
+            raise SystemExit(1)
         return
     with engine.begin() as conn:
         if args.judge:
-            result = judge(conn, args.workers)
+            result = judge(conn, args.workers, args.max_tokens, args.dry_run)
         elif args.apply:
             result = apply_merges(conn)
         elif args.summaries:
@@ -443,6 +457,8 @@ def main() -> None:
                 print(json.dumps(joined_row, ensure_ascii=False, indent=1))
             result = {"joined": len(result["joined"])}
     print(", ".join(f"{name.replace('_', ' ')}: {v}" for name, v in result.items()))
+    if result.get("failed"):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

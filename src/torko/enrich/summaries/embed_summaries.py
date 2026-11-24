@@ -18,6 +18,7 @@ from sqlalchemy import text
 
 from torko.db.engine import get_engine
 from torko.enrich.tags.tag_embed import DIMS, MODEL, embed_texts, input_hash, to_pgvector
+from torko.jobs import guard, status as job_status
 
 TASK_TYPE = "RETRIEVAL_QUERY"
 TAG_TASK_TYPE = "RETRIEVAL_DOCUMENT"
@@ -110,17 +111,28 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="embed at most this many summaries")
     ap.add_argument("--extraction-ids", help="comma-separated extraction ids: embed only these")
     ap.add_argument("--dry-run", action="store_true", help="count and estimate, with no API call")
+    ap.add_argument("--pending", action="store_true",
+                    help="only the summaries of the debates that wait for the stage `summarised` in the update job")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     args = ap.parse_args()
+    if args.pending and (args.extraction_ids or args.term):
+        ap.error("--pending selects its own summaries: give no --extraction-ids and no --term")
 
     ids = [int(x) for x in args.extraction_ids.split(",")] if args.extraction_ids else None
     engine = get_engine()
     with engine.connect() as conn:
+        if args.pending:
+            # An empty list selects no summary. It must never fall back to every summary.
+            ids = list(conn.execute(text("SELECT id FROM speech_extractions WHERE speech_id = ANY(:s)"),
+                                    {"s": job_status.pending_speech_ids(conn, "summarised")}).scalars())
         rows = select_summaries(conn, args.term, ids)
         todo = to_embed(rows, stored_hashes(conn))
     if args.limit is not None:
         todo = todo[:args.limit]
     print(f"{len(rows)} summaries (no stubs), {len(todo)} need a vector ({MODEL}, {TASK_TYPE})", flush=True)
-    print(f"about {estimate_tokens([t['text'] for t in todo])} input tokens", flush=True)
+    tokens = estimate_tokens([t['text'] for t in todo])
+    print(f"about {tokens} input tokens", flush=True)
+    guard.check("embed_summaries", tokens, args.max_tokens)
     if args.dry_run or not todo:
         return
 

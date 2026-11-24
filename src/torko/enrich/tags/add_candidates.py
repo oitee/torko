@@ -25,6 +25,7 @@ from torko.db.engine import get_engine
 from torko.enrich.tags.entity_lookup import DEFAULT_K, EntityDictionary
 from torko.enrich.summaries.embed_summaries import nearest_tags
 from torko.enrich.summaries.extract_entities import fetch_speeches, scope_filter
+from torko.jobs import status as job_status
 
 DEFAULT_N = 12
 GENERAL_TAGS_FILE = DATA / "tags" / "general_tags.tsv"
@@ -115,6 +116,8 @@ def main() -> None:
     scope.add_argument("--year", type=int)
     scope.add_argument("--term", type=int, help="Lok Sabha term, for example 18")
     scope.add_argument("--speech-ids", help="comma-separated speech ids")
+    scope.add_argument("--pending", action="store_true",
+                       help="the speeches of the debates that wait for the stage `tagged` in the update job")
     ap.add_argument("--sources", default=",".join(SOURCES), help=f"comma-separated, from {SOURCES}")
     ap.add_argument("--k", type=int, default=DEFAULT_K, help="the most dictionary entities added per speech")
     ap.add_argument("--n", type=int, default=DEFAULT_N, help="the number of summary tags per speech")
@@ -125,12 +128,15 @@ def main() -> None:
     sources = [s for s in args.sources.split(",") if s]
     if not set(sources) <= set(SOURCES):
         raise SystemExit(f"unknown source in {sources}")
+    engine = get_engine()
     if args.speech_ids:
         where, params = "s.id = ANY(:ids)", {"ids": [int(x) for x in args.speech_ids.split(",")]}
+    elif args.pending:
+        with engine.connect() as conn:
+            where, params = "s.id = ANY(:ids)", {"ids": job_status.pending_speech_ids(conn, "tagged")}
     else:
         where, params = scope_filter(args.year, args.term)
 
-    engine = get_engine()
     dictionary = EntityDictionary.load() if "dictionary" in sources else None
     general = load_general_tags()
     with engine.connect() as conn:

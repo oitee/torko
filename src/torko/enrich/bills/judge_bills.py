@@ -34,6 +34,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 from torko.enrich.bills import bill_extract as be
+from torko.jobs import guard, status as job_status
 from torko.db.engine import get_engine
 from torko.llm.decision_model import MODEL, DecisionError, StateTooLong, api_key, choice_probabilities, choice_q, decide, sum_is_off
 
@@ -186,6 +187,9 @@ def main() -> None:
     scope.add_argument("--sample", type=int, help="random debates, at most 15")
     scope.add_argument("--only", help="a list of debates, for example 18-7-5634,13-3-225")
     scope.add_argument("--rethreshold", action="store_true", help="compute kept again from the stored answers")
+    scope.add_argument("--pending", action="store_true",
+                       help="the debates that wait for the stage `bills` in the update job")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     ap.add_argument("--keep-p", type=float, default=KEEP_P)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=4)
@@ -209,11 +213,17 @@ def main() -> None:
             keys = parse_only(args.only)
         elif args.sample:
             keys = sorted(random.Random(args.seed).sample(all_judged_keys(conn), args.sample))
+        elif args.pending:
+            # An empty list selects no debate. It must never fall back to every debate.
+            keys = [tuple(r) for r in conn.execute(text(
+                "SELECT loksabha, session, dbslno FROM debates WHERE id = ANY(:ids)"),
+                {"ids": job_status.pending_debates(conn, "bills")}).all()]
         todo = scope_rows(conn, keys, args.force)
         words = sum(len(be.build_input(conn, debate_key)["input"].split()) for debate_key in list(todo)[:50])
     est_words = words * len(todo) / max(1, min(50, len(todo)))
     print(f"{len(todo)} debates, {sum(len(v) for v in todo.values())} names to judge. "
           f"Estimate: about {int(est_words * 2):,} input tokens with {MODEL}.", flush=True)
+    guard.check("judge_bills", int(est_words * 2), args.max_tokens)
     if args.dry_run or not todo:
         return
 
@@ -251,6 +261,8 @@ def main() -> None:
     path.write_text(review_markdown(records, {"run_date": today, "model": MODEL, "keep_p": args.keep_p}), encoding="utf-8")
     print(f"Judged {len(records)} debates, {kept_total} names kept, {failed} failed calls. "
           f"Unused bills deleted: {unused}. Review: {path.relative_to(REPO)}")
+    if failed:
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 - PROMPTS: the prompt of each LLM step, one file for each version. A prompt file is never edited after its use.
 - EVALS: the test sets and the hand-checked samples that measure a step or a model.
 - DATA: the hand-made inputs that git keeps, for example the seed tag list.
+- CONFIG: settings that a person sets, for example the token limit of each paid step.
 - VAR: everything that a run writes, for example review files and raw model answers. Git ignores it.
 """
 from pathlib import Path
@@ -12,6 +13,7 @@ PROMPTS = REPO / "prompts"
 EVALS = REPO / "evals"
 DATA = REPO / "data"
 VAR = REPO / "var"
+CONFIG = REPO / "config"
 
 
 def results(step: str) -> Path:

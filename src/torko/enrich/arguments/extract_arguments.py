@@ -28,8 +28,11 @@ from sqlalchemy import text
 
 from torko.enrich.arguments import argument_extract as ae
 from torko.db.engine import get_engine
+from torko.jobs import guard, status as job_status
 from torko.llm.client import ApiError, api_key, generate
 
+TOKENS_PER_WORD = 1.4    # the speech text
+TOKENS_PER_PAIR = 3_000  # the prompt, the bill, the answer, and the thinking of the LLM
 RESULTS = results("arguments")
 MAX_SAMPLE = 20
 
@@ -54,6 +57,9 @@ def main() -> None:
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--sample", type=int)
     mode.add_argument("--all", action="store_true", help="each pair with no answer yet")
+    mode.add_argument("--pending", action="store_true",
+                      help="each pair with no answer yet in the debates that wait for the stage `stances` in the update job")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     ap.add_argument("--min-words", type=int, default=0)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--model", default="gemini-3.8-flash")
@@ -66,12 +72,18 @@ def main() -> None:
     version = ae.latest_prompt_version()
     system = (ae.PROMPTS / f"{version}.md").read_text(encoding="utf-8")
     engine = get_engine()
+    args.all = args.all or args.pending   # the pending pairs are never a sample
     with engine.connect() as conn:
         sql = ae.PENDING_SQL if args.all else ae.PAIRS_SQL
         pairs = [point for point in conn.execute(text(sql)).all() if point.word_count >= args.min_words]
+        if args.pending:
+            wanted = set(job_status.pending_speech_ids(conn, "stances"))
+            pairs = [point for point in pairs if point.speech_id in wanted]
         picked = pairs if args.all else random.Random(args.seed).sample(pairs, args.sample)
         print(f"{'Pairs with no answer' if args.all else 'Sample'}: {len(picked)} pairs, "
               f"{sum(p.word_count for p in picked):,} speech words. Model {args.model}, prompt {version}.", flush=True)
+        guard.check("extract_arguments", sum(int(p.word_count * TOKENS_PER_WORD) + TOKENS_PER_PAIR for p in picked),
+                    args.max_tokens)
         if args.dry_run or not picked:
             return
         items = [ae.build_input(conn, point.speech_id, point.bill_id, point.stance) for point in picked]
@@ -100,6 +112,8 @@ def main() -> None:
     failed = [record["item"]["id"] for record in records if "error" in record]
     if failed:
         print(f"Failed, no row written: {', '.join(failed[:20])}")
+        if args.all:
+            raise SystemExit(1)   # the update job must not move the debates to the next stage
     if args.all:
         return
     RESULTS.mkdir(parents=True, exist_ok=True)

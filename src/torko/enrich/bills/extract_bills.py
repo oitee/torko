@@ -39,6 +39,7 @@ from sqlalchemy import text
 from torko.enrich.bills import bill_extract as be
 from torko.db.engine import get_engine
 from torko.llm.client import ApiError, api_key, generate
+from torko.jobs import guard, status as job_status
 
 PROMPTS = paths.PROMPTS / "bills"
 RESULTS = results("bills")
@@ -55,14 +56,15 @@ def prompt_versions(folder: Path) -> dict[str, Path]:
     return dict(sorted(found.items(), key=lambda kv: int(kv[0][1:])))
 
 
-def all_debates(conn, term: int | None) -> list[tuple[int, int, int]]:
-    """Every bill debate that has at least one turn, in date order."""
+def all_debates(conn, term: int | None, ids: list[int] | None = None) -> list[tuple[int, int, int]]:
+    """Every bill debate that has at least one turn, in date order. ids: only these debates (an empty list gives none)."""
     rows = conn.execute(text("""
         SELECT d.loksabha, d.session, d.dbslno FROM debates d
         WHERE d.debate_type = ANY(:types) AND (CAST(:term AS int) IS NULL OR d.loksabha = :term)
+          AND (CAST(:ids AS bigint[]) IS NULL OR d.id = ANY(CAST(:ids AS bigint[])))
           AND EXISTS (SELECT 1 FROM turns t WHERE t.debate_id = d.id)
         ORDER BY d.debate_date, d.loksabha, d.session, d.dbslno
-    """), {"types": list(be.BILL_TYPES), "term": term}).all()
+    """), {"types": list(be.BILL_TYPES), "term": term, "ids": ids}).all()
     return [tuple(r) for r in rows]
 
 
@@ -136,6 +138,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     scope = ap.add_mutually_exclusive_group(required=True)
     scope.add_argument("--sample", type=int, help=f"random debates over the six terms, at most {MAX_SAMPLE}")
+    scope.add_argument("--pending", action="store_true",
+                       help="the bill debates that wait for the stage `bills` in the update job")
     scope.add_argument("--all", action="store_true", help="every bill debate of the scope")
     ap.add_argument("--term", type=int, help="with --all: one Lok Sabha term, for example 17")
     ap.add_argument("--seed", type=int, default=1)
@@ -145,7 +149,11 @@ def main() -> None:
     ap.add_argument("--force", action="store_true", help="ask again for a debate that has a row")
     ap.add_argument("--no-store", action="store_true", help="ask every selected debate, write only the review file")
     ap.add_argument("--dry-run", action="store_true", help="print the counts and a token estimate, call no model")
+
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     args = ap.parse_args()
+    if args.pending and args.term is not None:
+        ap.error("--pending selects its own debates: give no --term")
     if args.sample is not None and not 1 <= args.sample <= MAX_SAMPLE:
         ap.error(f"--sample must be 1 to {MAX_SAMPLE}")
     if args.term is not None and not args.all:
@@ -159,7 +167,7 @@ def main() -> None:
 
     engine = get_engine()
     with engine.connect() as conn:
-        debates = all_debates(conn, args.term)
+        debates = all_debates(conn, args.term, job_status.pending_debates(conn, "bills") if args.pending else None)
         selected = spread_sample(debates, args.sample, args.seed) if args.sample else debates
         done = done_debates(conn)
         todo = [debate for debate in selected if args.force or args.no_store or debate not in done]
@@ -170,6 +178,7 @@ def main() -> None:
           f"To ask: {len(inputs)}.", flush=True)
     print(f"Prompt {version}. Estimate: about {est['input']:,} input tokens and {est['output']:,} output tokens "
           f"with {args.model}.", flush=True)
+    guard.check("extract_bills", est["input"] + est["output"], args.max_tokens)
     if args.dry_run or not inputs:
         return
 
@@ -213,6 +222,8 @@ def main() -> None:
         print(f"No kept bill: {len(no_bill)} debates, in {path.relative_to(REPO)}")
     print(f"Tokens: {totals['input']:,} input, {totals['output']:,} output, {totals['thinking']:,} thinking.")
     print(f"Review: {review.relative_to(REPO)}")
+    if any(record.get("error") for record in records):
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 if __name__ == "__main__":

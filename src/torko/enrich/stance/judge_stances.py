@@ -5,7 +5,8 @@ Two modes:
   It writes nothing to the database. It writes a review file in var/results/stance/ and prints the score.
 - --all: every pair of a speech and a kept bill. It writes one row of speech_stances for each pair.
   A pair with a row of the current question version is skipped, so a stopped run can start again.
-  The run stops after --max-failures failed calls in a row, or when the input tokens reach --max-tokens.
+  The run stops after --max-failures failed calls in a row, or when the input tokens reach the limit
+  (--max-tokens, or the value in config/token_limits.toml).
 
 When a speech is too long for the model, the state holds the summary of the speech in its place.
 
@@ -29,6 +30,7 @@ from pathlib import Path
 
 
 from torko.enrich.stance import stance as st
+from torko.jobs import guard, status as job_status
 from torko.db.engine import get_engine
 from sqlalchemy import text
 
@@ -75,12 +77,16 @@ def run_all(args) -> None:
     engine = get_engine()
     with engine.connect() as conn:
         pairs = conn.execute(text(st.PAIRS_SQL)).all()
+        if args.pending:
+            wanted = set(job_status.pending_speech_ids(conn, "stances"))
+            pairs = [pair_row for pair_row in pairs if pair_row.speech_id in wanted]
         done = set(conn.execute(text("SELECT speech_id, bill_id FROM speech_stances WHERE question_version = :v"),
                                 {"v": st.QUESTIONS_VERSION}).all())
     todo = [pair_row for pair_row in pairs if (pair_row.speech_id, pair_row.bill_id) not in done][:args.first]
     words = sum(pair_row.word_count for pair_row in todo)
     print(f"{len(pairs):,} pairs, {len(done):,} done, {len(todo):,} to ask, {words:,} words. "
           f"Estimate: about {int(words * TOKENS_PER_WORD):,} input tokens.", flush=True)
+    max_tokens = guard.check("judge_stances", int(words * TOKENS_PER_WORD), args.max_tokens)
     if args.dry_run or not todo:
         return
     key = api_key()
@@ -107,12 +113,14 @@ def run_all(args) -> None:
                     if in_row >= args.max_failures:
                         stop = f"{in_row} failed calls in a row"
         print(f"  {stored:,} stored, {fails} failed, {tokens:,} input tokens", flush=True)
-        if not stop and tokens >= args.max_tokens:
+        if not stop and tokens >= max_tokens:
             stop = f"the input tokens reached {tokens:,}"
         if stop:
             print(f"STOP: {stop}. The pairs not reached stay unjudged. Run again to continue.", flush=True)
             break
     print(f"Done: {stored:,} stored, {fails} failed, {summaries} with the speech summary, {tokens:,} input tokens.")
+    if fails or stop:
+        raise SystemExit(1)   # the update job must not move the debates to the next stage
 
 
 def main() -> None:
@@ -120,14 +128,16 @@ def main() -> None:
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--test-set")
     mode.add_argument("--all", action="store_true")
-    ap.add_argument("--max-tokens", type=int, default=55_000_000)
+    mode.add_argument("--pending", action="store_true",
+                      help="the pairs of the debates that wait for the stage `stances` in the update job")
+    ap.add_argument("--max-tokens", type=int, help="the token limit of this run, in place of config/token_limits.toml")
     ap.add_argument("--max-failures", type=int, default=5)
     ap.add_argument("--first", type=int, default=None, help="with --all: ask only the first N pairs that are not done")
     ap.add_argument("--limit", type=float, default=st.STANCE_P, help="the lowest probability for a stance")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--dry-run", action="store_true", help="print the first state and the word count, call no model")
     args = ap.parse_args()
-    if args.all:
+    if args.all or args.pending:
         run_all(args)
         return
 
