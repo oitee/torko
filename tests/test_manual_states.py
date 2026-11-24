@@ -1,43 +1,60 @@
+"""The hand-made states and the state names come from tables of the schema pipeline.
+
+The tests with the fixture tables or spellings read the local database, and they are skipped when no database
+answers. The other tests need no database.
+"""
 import csv
 
 import pytest
 
-from scripts.load_party_history import MANUAL_STATES, read_manual_states
+import party_history as ph
+from scripts.load_party_history import read_manual_states, read_state_names
 
 
-def _write(path, rows):
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["term", "mpsno", "name", "state"], delimiter="\t")
-        w.writeheader()
-        w.writerows(rows)
+@pytest.fixture(scope="module")
+def tables():
+    from db import get_engine
+    try:
+        conn = get_engine().connect()
+    except Exception as exc:  # no database on this machine
+        pytest.skip(f"no database: {exc!s:.80}")
+    with conn:
+        return {t: ph.read_source(conn, t) for t in ("manual_states", "state_names")}
 
 
-def test_only_filled_rows_are_returned(tmp_path):
-    p = tmp_path / "m.tsv"
-    _write(p, [{"term": "13", "mpsno": "524", "name": "A", "state": " Uttar Pradesh "},
-               {"term": "13", "mpsno": "552", "name": "B", "state": ""}])
-    assert read_manual_states(p) == [{"term": 13, "mpsno": 524, "state": "Uttar Pradesh"}]
+@pytest.fixture(scope="module")
+def spellings(tables):
+    return read_state_names(tables["state_names"])
 
 
-def test_two_rows_for_one_member_and_term_stop_the_load(tmp_path):
-    p = tmp_path / "m.tsv"
-    _write(p, [{"term": "13", "mpsno": "524", "name": "A", "state": ""},
-               {"term": "13", "mpsno": "524", "name": "A", "state": "Bihar"}])
+def test_only_filled_rows_are_returned():
+    rows = [{"term": 13, "mpsno": 524, "name": "A", "state": " Uttar Pradesh "},
+            {"term": 13, "mpsno": 552, "name": "B", "state": ""}]
+    assert read_manual_states(rows) == [{"term": 13, "mpsno": 524, "state": "Uttar Pradesh"}]
+
+
+def test_two_rows_for_one_member_and_term_stop_the_load():
+    rows = [{"term": 13, "mpsno": 524, "name": "A", "state": ""},
+            {"term": 13, "mpsno": 524, "name": "A", "state": "Bihar"}]
     with pytest.raises(SystemExit):
-        read_manual_states(p)
+        read_manual_states(rows)
 
 
-def test_the_tracked_file_reads():
-    read_manual_states(MANUAL_STATES)
+def test_two_rows_for_one_spelling_stop_the_load():
+    with pytest.raises(SystemExit):
+        read_state_names([{"spelling": "Orissa", "state": "Odisha"}, {"spelling": "Orissa ", "state": "Odisha"}])
 
 
-def test_every_source_spelling_has_a_fixed_name():
+def test_the_table_reads(tables):
+    assert read_manual_states(tables["manual_states"])
+
+
+def test_every_source_spelling_has_a_fixed_name(spellings):
     import glob
     import json
 
-    from scripts.load_party_history import TSV, read_state_names
+    from scripts.load_party_history import TSV
 
-    spellings = read_state_names()
     with open(TSV, encoding="utf-8", newline="") as f:
         used = {r["state"] for r in csv.DictReader(f, delimiter="\t") if r["state"]}
     for path in glob.glob(str(TSV.parent.parent / "raw" / "sansad_ls*.json")):
@@ -46,10 +63,7 @@ def test_every_source_spelling_has_a_fixed_name():
     assert used - set(spellings) == set()
 
 
-def test_each_fixed_name_maps_to_itself():
-    from scripts.load_party_history import read_state_names
-
-    spellings = read_state_names()
+def test_each_fixed_name_maps_to_itself(spellings):
     assert all(spellings.get(n) == n for n in set(spellings.values()) if n)
     assert spellings["Orissa"] == "Odisha" and spellings["NCT of Delhi"] == "Delhi"
     assert spellings["Nominated"] == ""

@@ -11,15 +11,11 @@ from sqlalchemy import text
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import party_history as ph  # noqa: E402
 from db import get_engine  # noqa: E402
 
 DATA = ROOT / "data" / "party_history"
 TSV = DATA / "results" / "speaker_terms.tsv"
-EVENTS = DATA / "party_events.tsv"
-NON_MEMBERS = DATA / "non_member_parties.tsv"
-MANUAL_STATES = DATA / "manual_states.tsv"
-STATE_NAMES = DATA / "state_names.tsv"
-PARTY_COLOURS = DATA / "party_colours.tsv"
 OWNED = ("wikipedia", "sansad-term-list", "manual", "last-term-fallback", "event")
 
 
@@ -28,30 +24,26 @@ def read_rows() -> list[dict]:
         return [r for r in csv.DictReader(f, delimiter="\t") if r["term"] != r["last_term"]]
 
 
-def read_events() -> list[dict]:
-    with open(EVENTS, encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
-
-
-def read_party_colours(path: Path = PARTY_COLOURS) -> dict[str, str]:
-    """Return party code -> colour ('#RRGGBB') from the tracked colour file. A bad colour stops the load."""
-    with open(path, encoding="utf-8", newline="") as f:
-        out = {r["code"]: r["colour"].strip().upper() for r in csv.DictReader(f, delimiter="\t")}
+def read_party_colours(rows: list[dict]) -> dict[str, str]:
+    """Return party code -> colour ('#RRGGBB') from the rows of pipeline.party_colours. A bad colour stops the load."""
+    out = {r["code"]: r["colour"].strip().upper() for r in rows}
     bad = sorted(c for c, v in out.items() if not re.fullmatch(r"#[0-9A-F]{6}", v))
     if bad:
-        raise SystemExit(f"party_colours.tsv: not a #RRGGBB colour for {bad}")
+        raise SystemExit(f"party_colours: not a #RRGGBB colour for {bad}")
     return out
 
 
-def read_state_names(path: Path = STATE_NAMES) -> dict[str, str]:
-    """Return a map from each source spelling to the fixed name of its state. An empty name means no state."""
-    with open(path, encoding="utf-8", newline="") as f:
-        names = {}
-        for r in csv.DictReader(f, delimiter="\t"):
-            spelling = r["spelling"].strip()
-            if spelling in names:
-                raise SystemExit(f"state_names.tsv: the spelling {spelling!r} is in the file more than once")
-            names[spelling] = r["state"].strip()
+def read_state_names(rows: list[dict]) -> dict[str, str]:
+    """Return a map from each source spelling to the fixed name of its state. An empty name means no state.
+
+    rows: the rows of pipeline.state_names, with spelling and state.
+    """
+    names = {}
+    for r in rows:
+        spelling = r["spelling"].strip()
+        if spelling in names:
+            raise SystemExit(f"state_names: the spelling {spelling!r} is in the table more than once")
+        names[spelling] = r["state"].strip()
     return names
 
 
@@ -75,7 +67,7 @@ def state_id_of(spelling: str, spellings: dict[str, str], state_ids: dict[str, i
     if not spelling:
         return None
     if spelling not in spellings:
-        raise SystemExit(f"{where}: the state {spelling!r} is not in state_names.tsv")
+        raise SystemExit(f"{where}: the state {spelling!r} is not in pipeline.state_names")
     name = spellings[spelling]
     return state_ids[name] if name else None
 
@@ -92,19 +84,17 @@ def load_states(conn, spellings: dict[str, str]) -> dict[str, int]:
     return dict(conn.execute(text("SELECT name, id FROM states")).all())
 
 
-def read_manual_states(path: Path = MANUAL_STATES) -> list[dict]:
-    """Return the filled rows of the hand-made state list, as dicts with term, mpsno and state.
+def read_manual_states(rows: list[dict]) -> list[dict]:
+    """Return the filled rows of pipeline.manual_states, as dicts with term, mpsno and state.
 
     A row with an empty state is not filled yet, so it is not returned.
-    Two rows for one (term, mpsno) stop the load, because the file can then give two states.
+    Two rows for one (term, mpsno) stop the load, because the table can then give two states.
     """
-    with open(path, encoding="utf-8", newline="") as f:
-        rows = [{"term": int(r["term"]), "mpsno": int(r["mpsno"]), "state": r["state"].strip()}
-                for r in csv.DictReader(f, delimiter="\t")]
+    rows = [{"term": int(r["term"]), "mpsno": int(r["mpsno"]), "state": r["state"].strip()} for r in rows]
     keys = [(r["term"], r["mpsno"]) for r in rows]
     repeated = sorted({k for k in keys if keys.count(k) > 1})
     if repeated:
-        raise SystemExit(f"manual_states.tsv: more than one row for (term, mpsno) {repeated}")
+        raise SystemExit(f"manual_states: more than one row for (term, mpsno) {repeated}")
     return [r for r in rows if r["state"]]
 
 
@@ -116,37 +106,50 @@ def sansad_last_terms() -> dict[int, dict]:
     return out
 
 
-def party_names(rows: list[dict]) -> dict[str, str]:
+def party_names(rows: list[dict], code_rows: list[dict]) -> dict[str, str]:
     names: dict[str, str] = {}
     for m in sansad_last_terms().values():
         code, name = (m.get("partySname") or "").strip(), (m.get("partyFname") or "").strip()
         if code and name and code != "Not Available":
             names[code] = re.sub(r"\s+", " ", name)
-    with open(DATA / "party_codes.tsv", encoding="utf-8", newline="") as f:
-        for r in csv.DictReader(f, delimiter="\t"):
-            if r["code"].strip():
-                names.setdefault(r["code"].strip(), r["wiki_party"].strip())
+    for r in code_rows:
+        if r["code"].strip():
+            names.setdefault(r["code"].strip(), r["wiki_party"].strip())
     for r in rows:
         if r["party"]:
             names.setdefault(r["party"], r["wiki_party"] or r["party"])
     return names
 
 
-def load(rows: list[dict], events: list[dict]) -> None:
+def read_sources(conn) -> dict[str, list[dict]]:
+    """The rows of the input tables of the load. An empty table stops the load before any write."""
+    return {
+        "codes": ph.read_source(conn, "party_codes", "wiki_party, code"),
+        "colours": ph.read_source(conn, "party_colours", "code, colour"),
+        "states": ph.read_source(conn, "state_names", "spelling, state"),
+        "events": ph.read_source(conn, "party_events", "term, mpsno, effective_from, party, constituency, kind"),
+        "non_members": ph.read_source(conn, "non_member_parties", "term, mpsno, party"),
+        "manual_states": ph.read_source(conn, "manual_states", "term, mpsno, state"),
+    }
+
+
+def load(rows: list[dict]) -> None:
     engine = get_engine()
     with engine.begin() as conn:
-        for code, name in party_names(rows).items():
+        src = read_sources(conn)
+        events = src["events"]
+        for code, name in party_names(rows, src["codes"]).items():
             conn.execute(text("INSERT INTO parties (code, name) VALUES (:c, :n) "
                               "ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name"), {"c": code, "n": name})
         party_ids = dict(conn.execute(text("SELECT code, id FROM parties")).all())
-        colours = read_party_colours()
+        colours = read_party_colours(src["colours"])
         unknown = sorted(set(colours) - set(party_ids))
         if unknown:
-            raise SystemExit(f"party_colours.tsv: unknown party codes {unknown}")
+            raise SystemExit(f"party_colours: unknown party codes {unknown}")
         conn.execute(text("UPDATE parties SET colour = NULL"))
         for code, colour in colours.items():
             conn.execute(text("UPDATE parties SET colour = :c WHERE code = :code"), {"c": colour, "code": code})
-        spellings = read_state_names()
+        spellings = read_state_names(src["states"])
         state_ids = load_states(conn, spellings)
         persons = dict(conn.execute(text("SELECT sansad_id, id FROM persons WHERE sansad_id IS NOT NULL")).all())
         names = dict(conn.execute(text("SELECT id, name FROM persons")).all())
@@ -154,7 +157,7 @@ def load(rows: list[dict], events: list[dict]) -> None:
 
         unknown = sorted({e["party"] for e in events} - set(party_ids))
         if unknown:
-            raise SystemExit(f"party_events.tsv: unknown party codes {unknown}")
+            raise SystemExit(f"party_events: unknown party codes {unknown}")
         missing = sorted({int(r["mpsno"]) for r in rows} - set(persons))
         if missing:
             print(f"members with no row in persons, skipped: {len(missing)} {missing[:20]}", flush=True)
@@ -228,7 +231,7 @@ def load(rows: list[dict], events: list[dict]) -> None:
                  "party_id": party_ids[e["party"]], "constituency": e["constituency"] or None},
             ).rowcount
             if n != 1:
-                raise SystemExit(f"party_events.tsv: no first row for member {e['mpsno']} in term {e['term']}")
+                raise SystemExit(f"party_events: no first row for member {e['mpsno']} in term {e['term']}")
             corrected += n
 
         # Step 3: the dated events.
@@ -249,17 +252,15 @@ def load(rows: list[dict], events: list[dict]) -> None:
                  "date": e["effective_from"], "party_id": party_ids[e["party"]]},
             ).rowcount
             if n != 1:
-                raise SystemExit(f"party_events.tsv: no first row for member {e['mpsno']} in term {e['term']}")
+                raise SystemExit(f"party_events: no first row for member {e['mpsno']} in term {e['term']}")
             dated += n
 
         # Step 4: speakers with no Lok Sabha seat in the term.
-        with open(NON_MEMBERS, encoding="utf-8", newline="") as f:
-            non_members = list(csv.DictReader(f, delimiter="\t"))
         hand = 0
-        for n in non_members:
+        for n in src["non_members"]:
             pid = persons.get(int(n["mpsno"]))
             if pid is None:
-                raise SystemExit(f"non_member_parties.tsv: no person with code {n['mpsno']}")
+                raise SystemExit(f"non_member_parties: no person with code {n['mpsno']}")
             hand += conn.execute(
                 text(
                     """
@@ -292,15 +293,15 @@ def load(rows: list[dict], events: list[dict]) -> None:
 
         # Step 5: the hand-made states. A filled row replaces the state of every row of that (member, term).
         manual_states = 0
-        for m in read_manual_states():
+        for m in read_manual_states(src["manual_states"]):
             pid = persons.get(m["mpsno"])
             if pid is None:
-                raise SystemExit(f"manual_states.tsv: no person with code {m['mpsno']}")
-            state_id = state_id_of(m["state"], spellings, state_ids, "manual_states.tsv")
+                raise SystemExit(f"manual_states: no person with code {m['mpsno']}")
+            state_id = state_id_of(m["state"], spellings, state_ids, "manual_states")
             n = conn.execute(text("UPDATE speakers SET state_id = :state WHERE person_id = :pid AND lok_sabha_term = :term"),
                              {"pid": pid, "term": m["term"], "state": state_id}).rowcount
             if n == 0:
-                raise SystemExit(f"manual_states.tsv: no speakers row for member {m['mpsno']} in term {m['term']}")
+                raise SystemExit(f"manual_states: no speakers row for member {m['mpsno']} in term {m['term']}")
             manual_states += n
 
         print(f"removed old rows      : {removed}", flush=True)
@@ -316,7 +317,7 @@ def load(rows: list[dict], events: list[dict]) -> None:
 
 
 def main() -> None:
-    load(read_rows(), read_events())
+    load(read_rows())
 
 
 if __name__ == "__main__":

@@ -259,23 +259,34 @@ def _terms_row(term, mpsno):
     return {"term": term, "mpsno": mpsno, "method": "none", "score": "", "party": "", "constituency": ""}
 
 
-def test_manual_file_fills_a_row_with_no_party(tmp_path, monkeypatch):
+def test_manual_rows_fill_a_row_with_no_party():
     from scripts import build_party_history as b
-    f = tmp_path / "manual.tsv"
-    f.write_text("term\tmpsno\tname\tparty\tconstituency\tnote\n"
-                 "13\t3960\tH.D. Devegowda\tJD(S)\tKanakapura\t\n"
-                 "13\t563\tPrabodh Panda\t\t\t\n", encoding="utf-8")
-    monkeypatch.setattr(b, "MANUAL", f)
+    manual = [{"term": 13, "mpsno": 3960, "party": "JD(S)", "constituency": "Kanakapura"},
+              {"term": 13, "mpsno": 563, "party": "", "constituency": ""}]
     rows = [_terms_row(13, 3960), _terms_row(13, 563)]
-    b.apply_manual(rows, {"janatadalsecular": "JD(S)"})
+    b.apply_manual(rows, {"janatadalsecular": "JD(S)"}, manual)
     assert (rows[0]["method"], rows[0]["party"], rows[0]["constituency"]) == ("manual", "JD(S)", "Kanakapura")
     assert rows[1]["method"] == "none"
 
 
-def test_manual_file_refuses_an_unknown_party_code(tmp_path, monkeypatch):
+def test_manual_rows_refuse_an_unknown_party_code():
     from scripts import build_party_history as b
-    f = tmp_path / "manual.tsv"
-    f.write_text("term\tmpsno\tparty\n13\t3960\tJanata Dal Secular\n", encoding="utf-8")
-    monkeypatch.setattr(b, "MANUAL", f)
+    manual = [{"term": 13, "mpsno": 3960, "party": "Janata Dal Secular", "constituency": ""}]
     with pytest.raises(SystemExit):
-        b.apply_manual([_terms_row(13, 3960)], {"janatadalsecular": "JD(S)"})
+        b.apply_manual([_terms_row(13, 3960)], {"janatadalsecular": "JD(S)"}, manual)
+
+
+class _Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, _sql):
+        return [type("Row", (), {"_mapping": r}) for r in self.rows]
+
+
+def test_read_source_gives_plain_text_and_stops_on_an_empty_table():
+    from datetime import date
+    rows = ph.read_source(_Rows([{"term": 14, "effective_from": date(2006, 11, 9), "constituency": None}]), "party_events")
+    assert rows == [{"term": 14, "effective_from": "2006-11-09", "constituency": ""}]
+    with pytest.raises(SystemExit, match="pipeline.party_events"):
+        ph.read_source(_Rows([]), "party_events")

@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS persons (
 -- parties: one row for each political party. speakers.party_id points here.
 --
 -- code  the short code, for example INC or SHSUBT. sansad.in gives most codes.
---       The file data/party_history/party_codes.tsv gives the rest.
+--       The table pipeline.party_codes gives the rest.
 -- name  the full name. scripts/load_roster.py and scripts/load_party_history.py
 --       write it.
 --
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS parties (
 
 
 -- states: one row for each state or union territory of a Lok Sabha seat, with one fixed name.
--- The loader maps each source spelling to this name with data/party_history/state_names.tsv.
+-- The loader maps each source spelling to this name with the table pipeline.state_names.
 -- A renamed state keeps one row (Orissa is Odisha). A state with a new area is a new row
 -- (Ladakh is not Jammu and Kashmir, and the merged Dadra and Nagar Haveli and Daman and Diu
 -- is not either of its two parts).
@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS states (
 -- effective_from  the first day on which the row is true. The first row of a
 --                 (member, term) starts on the first day of the term
 --                 (lok_sabhas.start_date). A later row starts on the date of a
---                 formal event in data/party_history/party_events.tsv: a
+--                 formal event in the table pipeline.party_events: a
 --                 by-election, a split or a merger that the House recognised,
 --                 or an expulsion. A member who only works for another party
 --                 keeps the party of the House record. A suspension changes
@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS states (
 --                       not a Lok Sabha member, mostly a minister from the Rajya
 --                       Sabha. The row copies the party of the member's last
 --                       Lok Sabha term. The seat is NULL.
---   event               a later row of the term, from party_events.tsv. It
+--   event               a later row of the term, from pipeline.party_events. It
 --                       copies the seat of the first row of the term.
 --   added-person        a Lok Sabha member who is on no sansad.in list, from
 --                       pipeline.added_people_seats.

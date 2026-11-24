@@ -1,8 +1,16 @@
+"""The party events, the party codes, and the non-member parties come from tables of the schema pipeline.
+
+These tests read the local database, and they are skipped when no database answers.
+"""
 import csv
 import json
 import re
 from datetime import date
 from pathlib import Path
+
+import pytest
+
+import party_history as ph
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "party_history"
 
@@ -13,18 +21,29 @@ TERMS = {13: (date(1999, 10, 20), date(2004, 2, 5)), 14: (date(2004, 6, 2), date
 KINDS = {"election", "by-election", "split", "merger", "expulsion"}
 
 
-def _events():
-    with open(DATA / "party_events.tsv", encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+@pytest.fixture(scope="module")
+def tables():
+    from db import get_engine
+    try:
+        conn = get_engine().connect()
+    except Exception as exc:  # no database on this machine
+        pytest.skip(f"no database: {exc!s:.80}")
+    with conn:
+        return {t: ph.read_source(conn, t) for t in ("party_events", "party_codes", "non_member_parties")}
 
 
-def _known_codes():
+@pytest.fixture(scope="module")
+def events(tables):
+    return tables["party_events"]
+
+
+@pytest.fixture(scope="module")
+def known(tables):
     codes = set()
     for term in TERMS:
         for m in json.loads((DATA / "raw" / f"sansad_ls{term}.json").read_text(encoding="utf-8")):
             codes.add((m.get("partySname") or "").strip())
-    with open(DATA / "party_codes.tsv", encoding="utf-8", newline="") as f:
-        codes |= {r["code"].strip() for r in csv.DictReader(f, delimiter="\t")}
+    codes |= {r["code"].strip() for r in tables["party_codes"]}
     return codes - {"", "Not Available"}
 
 
@@ -32,24 +51,22 @@ def _members(term):
     return {m["mpsno"] for m in json.loads((DATA / "raw" / f"sansad_ls{term}.json").read_text(encoding="utf-8"))}
 
 
-def test_events_file_is_not_empty_and_kinds_are_known():
-    events = _events()
+def test_events_table_is_not_empty_and_kinds_are_known(events):
     assert len(events) > 0
     assert {e["kind"] for e in events} <= KINDS
 
 
-def test_each_party_code_is_known():
-    known = _known_codes()
-    assert {e["party"] for e in _events()} <= known
+def test_each_party_code_is_known(events, known):
+    assert {e["party"] for e in events} <= known
 
 
-def test_each_member_sat_in_the_term_of_the_event():
-    for e in _events():
+def test_each_member_sat_in_the_term_of_the_event(events):
+    for e in events:
         assert int(e["mpsno"]) in _members(int(e["term"])), e
 
 
-def test_an_election_row_has_no_date_and_a_dated_row_falls_inside_its_term():
-    for e in _events():
+def test_an_election_row_has_no_date_and_a_dated_row_falls_inside_its_term(events):
+    for e in events:
         if e["kind"] == "election":
             assert e["effective_from"] == "", e
             continue
@@ -59,8 +76,8 @@ def test_an_election_row_has_no_date_and_a_dated_row_falls_inside_its_term():
         assert start < d and (last is None or d <= last), e
 
 
-def test_no_two_rows_for_one_member_on_one_date():
-    keys = [(e["term"], e["mpsno"], e["kind"] == "election", e["effective_from"]) for e in _events()]
+def test_no_two_rows_for_one_member_on_one_date(events):
+    keys = [(e["term"], e["mpsno"], e["kind"] == "election", e["effective_from"]) for e in events]
     assert len(keys) == len(set(keys))
 
 
@@ -79,9 +96,8 @@ def test_a_reassignment_moves_turns_away_from_a_member_who_did_not_sit_in_the_te
         assert r["from_mpsno"] != r["to_mpsno"]
 
 
-def test_a_non_member_party_is_for_a_speaker_without_a_seat_in_that_term():
-    known = _known_codes()
-    rows = _rows(DATA / "non_member_parties.tsv")
+def test_a_non_member_party_is_for_a_speaker_without_a_seat_in_that_term(tables, known):
+    rows = tables["non_member_parties"]
     assert rows
     for r in rows:
         assert int(r["mpsno"]) not in _members(int(r["term"])), r

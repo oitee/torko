@@ -26,6 +26,7 @@
 --   18-new-tags.sql            the answers, review decisions, and descriptions of the new tags, created in pipeline
 --   19-added-people.sql        the people on no Lok Sabha member list, and the Rajya Sabha links, created in pipeline
 --   20-bill-merges.sql         the answers of the decision model on pairs of bill names, created in pipeline
+--   21-party-sources.sql       the inputs of the party history: hand-made member facts and lookup lists, in pipeline
 
 -- vector: the pgvector type for embeddings.
 -- pg_trgm: trigram matching for names.

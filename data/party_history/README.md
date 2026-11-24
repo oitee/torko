@@ -8,11 +8,12 @@ Run from the repo root.
 
 ```bash
 python3 -I scripts/fetch_party_sources.py       # network: writes raw/
-python3 -I scripts/build_party_history.py       # no network, no database: writes results/
+python3 -I scripts/build_party_history.py       # no network, reads two pipeline tables: writes results/
+python3 scripts/build_party_colours.py          # no network: replaces the rows of pipeline.party_colours
 python3 -m scripts.load_party_history           # database: one speakers row for each (member, term)
 ```
 
-None of the three scripts has a flag. The loader needs the database settings from `.env`. Each run of the loader first resets the last-term rows to the sansad.in values, then applies `party_events.tsv`.
+Only `build_party_colours.py` has a flag: `--dry-run` counts the colours and writes nothing. The build, the colour step, and the loader need the database settings from `.env`. Each run of the loader first resets the last-term rows to the sansad.in values, then applies the rows of `pipeline.party_events`. Each step stops before any write when one of its input tables is empty.
 
 ## Files
 
@@ -26,18 +27,20 @@ None of the three scripts has a flag. The loader needs the database settings fro
 | `results/rejects.tsv` | The pairs that the matcher refused. |
 | `results/last_term_disagreements.tsv` | The last terms where sansad.in and Wikipedia give different parties. It has an empty `review` column. |
 
-### Hand-made files
+### The input tables
 
-All files are tab-separated and have a header row.
+The hand-made facts and the lookup lists are tables in the schema `pipeline` of the database (`db/init/21-party-sources.sql`). They are not files. The database is the master copy. Until 24 November 2026 they were eight TSV files in this folder. The git history keeps those files. An empty value is NULL in a table.
 
-- `party_codes.tsv`: `wiki_party`, `code`, `note`. It maps a Wikipedia party name that sansad.in cannot map to a party code. An empty code means that the party is not known.
-- `party_changes.tsv`: `term`, `mpsno`, `name`, `seat`, `from_party`, `to_party`, `date`, `date_source`, `kind`, `wiki_note`, `review`. Each change of party inside a term. It came once from the Wikipedia notes. Edit it by hand. Use a Wikipedia date only when you confirmed it.
-- `party_events.tsv`: `term`, `mpsno`, `name`, `effective_from`, `party`, `constituency`, `kind`, `source`, `note`. The loader reads it. A row of kind `election` has no date and gives the party at the election where a source was wrong. Other rows are formal changes inside a term with a date: by-election, split, merger, or expulsion.
-- `manual.tsv`: `term`, `mpsno`, `name`, `last_term`, `turns`, `words`, `why`, `party`, `constituency`, `source_url`, `note`. The (member, term) pairs that have no party after all rules. Fill `party` with a known party code and give a source link. The build refuses an unknown code.
-- `non_member_parties.tsv`: `term`, `mpsno`, `name`, `party`, `note`. The party of a speaker who is not a Lok Sabha member in the term, for example a Rajya Sabha minister.
-- `party_colours.tsv`: `code`, `colour`, `wiki_article`, `term`. The colour of each party, from the legends of the Wikipedia member lists. `scripts/build_party_colours.py` writes it. A party with two colours takes the colour of the latest term. The loader writes it to `parties.colour`, and refuses an unknown code or a colour that is not `#RRGGBB`. A party that is not in the file gets no colour. You can edit the file by hand.
-- `state_names.tsv`: `spelling`, `state`, `note`. Each spelling of a state in the sources, and the one fixed name for it. The loader writes one row to the table `states` for each fixed name, and refuses a spelling that is not in the file. An empty `state` means no state, for example "Nominated". A renamed state keeps one name (Orissa is Odisha). A state with a different area has its own name (Ladakh).
-- `manual_states.tsv`: `term`, `mpsno`, `name`, `constituency`, `speakers_source`, `state`, `source_url`, `note`. The (member, term) pairs that get no state from `speaker_terms.tsv` or from sansad.in. Fill `state` by hand with a spelling from `state_names.tsv`, and give a source link. The loader reads this file last. A filled `state` replaces the state of every row of that pair. An empty `state` changes nothing, so the state stays empty. The loader stops if one pair has two rows.
+To add or correct a fact, add or change a row in its table with SQL, and give a source. Then run the build and the loader again.
+
+- `pipeline.party_codes`: `wiki_party`, `code`, `note`. It maps a Wikipedia party name that sansad.in cannot map to a party code. A NULL code means that the party is not known.
+- `pipeline.party_changes`: `term`, `mpsno`, `name`, `seat`, `from_party`, `to_party`, `date`, `date_source`, `kind`, `wiki_note`, `review`. Each change of party inside a term. It came once from the Wikipedia notes. No script reads it. It is the record from which the manual review chose the rows of `party_events`. Use a Wikipedia date only when you confirmed it.
+- `pipeline.party_events`: `term`, `mpsno`, `name`, `effective_from`, `party`, `constituency`, `kind`, `source`, `note`. The loader reads it. A row of kind `election` has no date and gives the party at the election where a source was wrong. Other rows are formal changes inside a term with a date: by-election, split, merger, or expulsion.
+- `pipeline.party_manual`: `term`, `mpsno`, `name`, `last_term`, `turns`, `words`, `why`, `party`, `constituency`, `source_url`, `note`. The (member, term) pairs that have no party after all rules. Fill `party` with a known party code and give a source link. The build refuses an unknown code.
+- `pipeline.non_member_parties`: `term`, `mpsno`, `name`, `party`, `note`. The party of a speaker who is not a Lok Sabha member in the term, for example a Rajya Sabha minister.
+- `pipeline.party_colours`: `code`, `colour`, `wiki_article`, `term`. The colour of each party, from the legends of the Wikipedia member lists. `scripts/build_party_colours.py` replaces all its rows. A party with two colours takes the colour of the latest term. The loader writes it to `parties.colour`, and refuses an unknown code or a colour that is not `#RRGGBB`. A party with no row gets no colour.
+- `pipeline.state_names`: `spelling`, `state`, `note`. Each spelling of a state in the sources, and the one fixed name for it. The loader writes one row to the table `states` for each fixed name, and refuses a spelling that is not in the table. A NULL `state` means no state, for example "Nominated". A renamed state keeps one name (Orissa is Odisha). A state with a different area has its own name (Ladakh).
+- `pipeline.manual_states`: `term`, `mpsno`, `name`, `constituency`, `speakers_source`, `state`, `source_url`, `note`. The (member, term) pairs that get no state from `speaker_terms.tsv` or from sansad.in. Fill `state` with a spelling from `state_names`, and give a source link. The loader reads this table last. A filled `state` replaces the state of every row of that pair. A NULL `state` changes nothing, so the state stays empty. The table has one row for each pair at most.
 
 ## How a member is matched to a Wikipedia row
 
@@ -48,15 +51,15 @@ All files are tab-separated and have a header row.
 5. A member with one article in other terms takes the free row with that article.
 6. In the last term, a member takes the only free row in the sansad.in seat. The two names must share one word that is not a common name word, such as Singh or Kumar.
 7. The article fill runs again with the articles that the seat fill found.
-8. A row in `manual.tsv` with a party replaces the result for that pair.
+8. A row of `pipeline.party_manual` with a party replaces the result for that pair.
 
 The column `method` records the rule: `name+seat`, `name`, `article`, `seat`, or `manual`.
 
 ## Rules for the data
 
-- **The party follows the House record, with dates.** Each (member, term) has a first row from the first day of the term. A formal event in `party_events.tsv` adds a row from its date. A member who only works for another party keeps the party of the House record. A suspension changes nothing.
+- **The party follows the House record, with dates.** Each (member, term) has a first row from the first day of the term. A formal event in `pipeline.party_events` adds a row from its date. A member who only works for another party keeps the party of the House record. A suspension changes nothing.
 - **A speech takes the row that is true on the date of its debate.** The view `speaker_periods` gives each row the date on which the next row starts.
 - **A change after the last sitting of a term affects no speech.**
 - **The constituency is for matching and display only.** Do not join on it, group by it, or compare it across terms. The spellings differ and the seat boundaries changed.
 - **A miss is acceptable. A wrong person is not.** A member with no match gets a row with no party and the source `sansad-term-list`.
-- **A speaker with no Lok Sabha seat in the term keeps the last-term party.** The loader adds a row with the source `last-term-fallback` and no constituency, unless `non_member_parties.tsv` gives a party.
+- **A speaker with no Lok Sabha seat in the term keeps the last-term party.** The loader adds a row with the source `last-term-fallback` and no constituency, unless `pipeline.non_member_parties` gives a party.

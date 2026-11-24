@@ -458,3 +458,23 @@ def shares_a_word(a: str, b: str) -> bool:
         if any(_same_word(x, y) for y in wb) or (len(x) >= 4 and x in jb):
             return True
     return any(len(y) >= 4 and y in ja for y in wb)
+
+
+# --- the input tables -----------------------------------------------------------------------
+
+def plain(rows: list[dict]) -> list[dict]:
+    """The rows with each NULL as an empty text and each date as its ISO text, so the checks read text values."""
+    return [{k: "" if v is None else v.isoformat() if hasattr(v, "isoformat") else v for k, v in r.items()}
+            for r in rows]
+
+
+def read_source(conn, table: str, columns: str = "*") -> list[dict]:
+    """The rows of one input table of the schema pipeline, in the order of id, as plain() gives them.
+
+    An empty table stops the run, because a build or a load with no rows is a mistake.
+    """
+    from sqlalchemy import text
+    rows = [dict(r._mapping) for r in conn.execute(text(f"SELECT {columns} FROM pipeline.{table} ORDER BY id"))]
+    if not rows:
+        raise SystemExit(f"stopped: no rows in pipeline.{table}. Copy its rows first (db/init/21-party-sources.sql).")
+    return plain(rows)
