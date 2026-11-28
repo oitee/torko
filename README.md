@@ -1,6 +1,6 @@
 # Torko
 
-Torko reads 64,921 Lok Sabha debates from 1999 to 2026. It finds which member of parliament spoke each turn, and it gives each speech its own subject tags. 2,076 members have at least one attributed turn.
+Torko reads more than 66,000 Lok Sabha debates, from October 1999 to the present day. A daily job adds the new debates. Torko finds which member of parliament spoke each turn, and it gives each speech its own subject tags. More than 2,100 members of the roster have at least one attributed turn.
 
 You can search the debates, open a member and read every speech by that member, and open a subject to see who spoke about it and when.
 
@@ -70,7 +70,7 @@ This table defines the terms that this project uses.
 5. The tag steps give each speech a summary and its tags. The section "How the tags work" below describes them.
 6. A Flask API serves the data under `/api/`. A React site in `web/` shows the data.
 
-Raw HTML is stored in the database before any text is parsed out of that HTML. Thus, a change to the parsing logic does not need new network requests. A full re-read of all 64,921 debates takes minutes, without any dependency on sansad.in.
+Raw HTML is stored in the database before any text is parsed out of that HTML. Thus, a change to the parsing logic does not need new network requests. A full re-read of all the debates takes minutes, without any dependency on sansad.in.
 
 Two reader files turn HTML into speaking turns. `debate_fetch.py` reads the recent format, used from the 15th to the 18th Lok Sabha. `debate_fetch_legacy.py` reads the old format, used in the 13th and 14th Lok Sabha. Torko detects the correct reader on its own, for each debate.
 
@@ -105,37 +105,39 @@ Torko links all three spellings of Adhir Ranjan Chowdhury's name from the earlie
 
 sansad.in attaches keywords to a whole debate, not to one speech. One large debate can carry 59 keywords, and most of them do not apply to any one speech in it. Some subjects have no keyword at all. For example, members discuss jallikattu in 26 debates, but only 1 of these debates has a keyword for it. So Torko gives each speech its own tags.
 
-**The tag list.** The list starts from the sansad.in keywords that appear in 2 or more debates. LLM steps and a manual review merged the keywords that mean the same thing, for example `Rail Budget` and `Railway Budget`. Torko adds a tag for each district and each Lok Sabha constituency. It also adds a tag for each specific subject that members discuss often and that no keyword names. The list has 7,027 tags. Each tag has an embedding, which is a list of numbers that represents the meaning of a text.
+**The tag list.** The list starts from the sansad.in keywords that appear in 2 or more debates. LLM steps and a manual review merged the keywords that mean the same thing, for example `Rail Budget` and `Railway Budget`. Torko adds a tag for each district and each Lok Sabha constituency. It also adds a tag for each specific subject that members discuss often and that no keyword names. The list has about 7,200 tags. Each tag has an embedding, which is a list of numbers that represents the meaning of a text.
 
 **The tags of a speech.** For each speech of 99 or more words with a known member, an LLM writes a one-sentence summary. The LLM also lists the topics and the named entities in the speech. Two more sources add candidates: a dictionary that finds known names in the text, and the tags nearest to the summary in meaning. A decision model checks each candidate against the speech and keeps only the real subjects. Then each kept name links to one tag, or to no tag. Torko keeps a tag only when the model is confident, because a wrong tag is worse than no tag.
 
-**Subjects under a tag.** A broad tag such as `Arrears` holds many specific subjects, for example the arrears of sugarcane farmers and wage arrears. Torko groups the names that mean the same thing into one subject, so a broad tag loses no detail. An LLM decides which close groups are one subject. Distance in meaning alone cannot do this, because "Sugarcane pricing" sits next to "Sugarcane arrears". A decision model then chooses the parent tag of each subject. 12,725 of the 21,888 subjects have a parent. The other subjects have no parent, because a wrong parent is worse than none. A search for "arrears" finds the tag with all its subjects. A search for "farmers arrears" finds the one subject.
+**Subjects under a tag.** A broad tag such as `Arrears` holds many specific subjects, for example the arrears of sugarcane farmers and wage arrears. Torko groups the names that mean the same thing into one subject, so a broad tag loses no detail. An LLM decides which close groups are one subject. Distance in meaning alone cannot do this, because "Sugarcane pricing" sits next to "Sugarcane arrears". A decision model then chooses the parent tag of each subject. About 13,000 of the 22,000 subjects have a parent. The other subjects have no parent, because a wrong parent is worse than none. A search for "arrears" finds the tag with all its subjects. A search for "farmers arrears" finds the one subject.
 
 Torko records which model produced each tag, and on which date.
 ## The numbers covered in the project
 
+The numbers are approximate. A daily job adds new debates, so each count increases over time. The site shows the exact counts.
+
 | Metric                                            | Value                                                                             |
 | ------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Debates                                           | 64,921                                                                            |
-| Date range                                        | 20 October 1999 to 18 April 2026                                                  |
+| Debates                                           | More than 66,000                                                                  |
+| Date range                                        | From 20 October 1999 to the present day                                           |
 | Parliament terms                                  | 6 (the 13th to the 18th Lok Sabha)                                                |
-| Speaking turns                                    | 526,701                                                                           |
-| Stitched speeches                                 | 173,225                                                                           |
-| Members in the loaded roster                      | 2,178                                                                             |
-| Members with at least one attributed turn         | 2,076                                                                             |
-| Total words                                       | 76,543,432                                                                        |
-| Words linked to a named person                    | 61,737,420 (81% of total words)                                                   |
-| Turns with no identified speaker (chair excluded) | 106,168                                                                           |
-| Speeches of 100 words or more with a named person | 99,975                                                                            |
-| Debate categories                                 | 76                                                                                |
-| sansad.in keywords                                | 6,976 distinct keywords, on 70.5% of debates                                      |
-| Average speech length                             | 415 words                                                                         |
-| Longest single speech                             | 103,632 words                                                                     |
-| Debates per term                                  | LS13: 7,616. LS14: 11,027. LS15: 11,216. LS16: 15,831. LS17: 13,272. LS18: 5,959. |
+| Speaking turns                                    | More than 530,000                                                                 |
+| Stitched speeches                                 | More than 175,000                                                                 |
+| Members in the loaded roster                      | About 2,200                                                                       |
+| Members with at least one attributed turn         | More than 2,100 of the roster, and about 70 people with no roster entry           |
+| Total words                                       | More than 77 million                                                              |
+| Words linked to a named person                    | About 90% of the total words                                                      |
+| Turns with no identified speaker (chair excluded) | About 67,000                                                                      |
+| Speeches of 100 words or more with a named person | More than 115,000                                                                 |
+| Debate categories                                 | More than 75                                                                      |
+| sansad.in keywords                                | About 7,000 distinct keywords, on about 70% of debates                            |
+| Average speech length                             | About 400 words                                                                   |
+| Longest single speech                             | About 20,500 words                                                                |
+| Debates per term                                  | LS13: 7,616. LS14: 11,027. LS15: 11,216. LS16: 15,831. LS17: 13,272. LS18: more than 7,300 (the term continues). |
 
 ## Known limits
 
-1. Torko finds no speaker name for 106,168 turns. The site marks these turns as unattributed.
+1. Torko finds no speaker name for about 67,000 turns. The site marks these turns as unattributed.
 2. The party shown for a speech is the member's party on the date of the debate. It comes from the Wikipedia list of members of each term, from sansad.in, and from a manual review. A change of party inside a term shows from its date only when it is a formal event, such as a by-election, a recognised split, or an expulsion. Changes that no source records are not shown. See [`data/party_history`](data/party_history/README.md).
 3. Most people who speak with no Lok Sabha seat in a term, such as ministers from the Rajya Sabha, have no party in that term. So a filter on one party does not show their speeches. An exception remains: 56 older (person, term) pairs still show the party of the person's last Lok Sabha term.
 4. Torko does not read about 13.6% of the source text. The loss is 32.5% in the 13th Lok Sabha and about 3% in recent terms. Charts over time will therefore show too little activity in the early years.
@@ -184,7 +186,7 @@ python -u -m torko.ingest.populate_speeches
 ```
 
 1. The first script loads the member roster from the sansad.in API.
-2. The second script downloads all 64,921 debates. This step takes under one hour with the default 6 workers.
+2. The second script downloads all the debates. This step takes under one hour with the default 6 workers.
 3. The third script reads the stored HTML and writes the speaking turns.
 4. The fourth script groups the turns into speeches.
 
