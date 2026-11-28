@@ -28,10 +28,10 @@ describe("ideaHref", () => {
 });
 
 describe("HomeHero", () => {
-  it("shows the date range of the corpus in the opening text", () => {
-    renderHero({ corpus: homeAnswer.corpus });
-    expect(screen.getByText("20 Oct 1999")).toBeTruthy();
-    expect(screen.getByText("18 Apr 2026")).toBeTruthy();
+  it("shows the first year of the corpus in the opening text, and no last date", () => {
+    const { container } = renderHero({ corpus: homeAnswer.corpus });
+    expect(screen.getByText("1999")).toBeTruthy();
+    expect(container.querySelector(".home-hero__lede").textContent).toContain("sansad.in since 1999. It finds");
   });
 
   it("shows each search idea as a link", () => {
@@ -59,18 +59,18 @@ describe("HomeHero", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the static opening text before the corpus loads, and the dates when it arrives", () => {
+  it("shows the static opening text before the corpus loads, and the first year when it arrives", () => {
     const { container, rerender } = renderHero({});
     expect(container.querySelector(".home-hero__lede").textContent).toContain(
       "Torko reads the Lok Sabha debates on sansad.in. It finds the member who spoke each turn"
     );
-    expect(screen.queryByText("20 Oct 1999")).toBeNull();
+    expect(screen.queryByText("1999")).toBeNull();
     rerender(
       <MemoryRouter>
         <HomeHero corpus={homeAnswer.corpus} />
       </MemoryRouter>
     );
-    expect(container.querySelector(".home-hero__lede").textContent).toContain("sansad.in from 20 Oct 1999 to 18 Apr 2026.");
+    expect(container.querySelector(".home-hero__lede").textContent).toContain("sansad.in since 1999.");
   });
 
   it("has no link to Your MP until the page can find a seat from a PIN code", () => {

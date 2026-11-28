@@ -17,10 +17,10 @@ export function shareText(n, total) {
   return p < 0.1 ? "under 0.1%" : `${p.toFixed(1)}%`;
 }
 
-// The first and the last year with a speech of any party, for example "1999 to 2026".
+// The first year with a speech of any party, for example "since 1999". The corpus grows each day, so the text names no last year.
 export function yearsText(parties) {
-  const years = parties.flatMap((p) => [p.first, p.last]).filter(Boolean).map((d) => Number(d.slice(0, 4)));
-  return years.length ? `${Math.min(...years)} to ${Math.max(...years)}` : "";
+  const years = parties.map((p) => p.first).filter(Boolean).map((d) => Number(d.slice(0, 4)));
+  return years.length ? `since ${Math.min(...years)}` : "";
 }
 
 const matches = (words, name, code) => !words || `${name} ${code}`.toLowerCase().includes(words);

@@ -8,11 +8,11 @@ import { formatNumber } from "../assets/js/format.js";
 afterEach(cleanup);
 
 describe("MethodCounts", () => {
-  it("shows the four totals from the API, with the date range of the debates", () => {
+  it("shows the four totals from the API, with the first year of the debates", () => {
     const { container } = render(<MethodCounts data={methodAnswer} />);
     const counts = [...container.querySelectorAll(".method-counts__count")].map((c) => c.textContent);
     expect(counts).toEqual([
-      `${formatNumber(64921)}debates, 20 Oct 1999 to 18 Apr 2026`,
+      `${formatNumber(64921)}debates since 1999`,
       `${formatNumber(526701)}speaking turns`,
       `${formatNumber(173225)}speeches`,
       `${formatNumber(7027)}subject tags`,

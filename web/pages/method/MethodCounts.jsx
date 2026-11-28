@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { formatDateLong, formatNumber } from "../../assets/js/format.js";
+import { formatNumber } from "../../assets/js/format.js";
 import "./MethodCounts.css";
 
 // One count. The first render always shows the full number, so a reader or a crawler without JavaScript sees it.
@@ -50,7 +50,7 @@ export default function MethodCounts({ data }) {
   const counts = [
     corpus.debates != null && {
       n: corpus.debates,
-      label: corpus.first && corpus.last ? `debates, ${formatDateLong(corpus.first)} to ${formatDateLong(corpus.last)}` : "debates",
+      label: corpus.first ? `debates since ${String(corpus.first).slice(0, 4)}` : "debates",
     },
     data?.turns?.total != null && { n: data.turns.total, label: "speaking turns" },
     data?.speeches?.total != null && { n: data.speeches.total, label: "speeches" },

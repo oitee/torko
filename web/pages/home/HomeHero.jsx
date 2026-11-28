@@ -2,7 +2,6 @@ import React from "react";
 import Chip from "../../components/Chip.jsx";
 import SearchBox from "../../components/SearchBox.jsx";
 import { ErrorState, Loading } from "../../components/States.jsx";
-import { formatDateLong } from "../../assets/js/format.js";
 import HomeFigures from "./HomeFigures.jsx";
 import HouseSeats from "./HouseSeats.jsx";
 import "./HomeHero.css";
@@ -59,11 +58,10 @@ export default function HomeHero({ corpus, corpusError, onRetryCorpus, ideas }) 
           </h1>
           <p className="home-hero__lede">
             Torko reads the Lok Sabha debates on sansad.in
-            {corpus?.first && corpus?.last && (
+            {corpus?.first && (
               <>
                 {" "}
-                from <span className="home-hero__date">{formatDateLong(corpus.first)}</span> to{" "}
-                <span className="home-hero__date">{formatDateLong(corpus.last)}</span>
+                since <span className="home-hero__date">{String(corpus.first).slice(0, 4)}</span>
               </>
             )}
             . It finds the member who spoke each turn and tags each speech with its subjects. Each result links

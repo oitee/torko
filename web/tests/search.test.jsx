@@ -231,7 +231,7 @@ describe("empty page start block", () => {
     { slug: "d", tag: "Union Budget", n: 2 },
   ];
   it("builds the data line from the counts", () => {
-    expect(dataLine({ total: 173225, members: 2165, first: "1999-10-20", last: "2026-04-18" })).toBe("173,225 speeches by 2,165 members, 1999 to 2026");
+    expect(dataLine({ total: 173225, members: 2165, first: "1999-10-20", last: "2026-04-18" })).toBe("173,225 speeches by 2,165 members since 1999");
     expect(dataLine({ total: 5 })).toBe("5 speeches");
   });
   it("picks the examples by rule from the facets", () => {
@@ -247,7 +247,7 @@ describe("empty page start block", () => {
           topMember={{ id: 7, name: "Om Birla", n: 956 }} termRows={[{ term: 17, n: 29891 }, { term: 18, n: 12676 }]} />
       </MemoryRouter>
     );
-    expect(screen.getByText("173,225 speeches by 2,165 members, 1999 to 2026")).toBeTruthy();
+    expect(screen.getByText("173,225 speeches by 2,165 members since 1999")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Farmers" }).getAttribute("href")).toBe("/search?tag=farmers");
     expect(screen.getByRole("link", { name: "18th Lok Sabha" }).getAttribute("href")).toBe("/search?term=18");
     const terms = screen.getAllByRole("link", { name: /Lok Sabha$/ }).map((a) => a.textContent);

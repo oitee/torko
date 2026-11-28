@@ -68,8 +68,8 @@ describe("Home page", () => {
     expect(screen.getByText("0.24%")).toBeTruthy();
     expect(screen.getByText(/in 6 terms \(13th–18th Lok Sabha\)/)).toBeTruthy();
     expect(screen.queryByText(/No query computes it/)).toBeNull();
-    expect(screen.getByText("20 Oct 1999")).toBeTruthy();
-    expect(screen.getByText("18 Apr 2026")).toBeTruthy();
+    expect(document.querySelector(".home-hero__lede").textContent).toContain("sansad.in since 1999.");
+    expect(screen.queryByText("18 Apr 2026")).toBeNull();
   });
 
   it("shows the real featured member, quote, trend and search ideas", async () => {

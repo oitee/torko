@@ -26,12 +26,13 @@ export function startExamples({ tagRows, topMember }) {
 }
 
 export function dataLine({ total, members, first, last }) {
-  const years = first && last ? `${String(first).slice(0, 4)} to ${String(last).slice(0, 4)}` : "";
+  // The corpus grows each day, so the line names only the first year: "since 1999".
+  const years = first ? `since ${String(first).slice(0, 4)}` : "";
   const parts = [];
   if (total != null) parts.push(`${formatNumber(total)} speeches`);
   if (members != null) parts.push(`${parts.length ? "by " : ""}${formatNumber(members)} members`);
   const line = parts.join(" ");
-  return years ? (line ? `${line}, ${years}` : years) : line;
+  return years ? (line ? `${line} ${years}` : years) : line;
 }
 
 export default function StartBlock({ total, members, first, last, tagRows, topMember, termRows }) {
