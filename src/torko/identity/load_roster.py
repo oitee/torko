@@ -12,10 +12,30 @@ MEMBER_API = "https://sansad.in/api_ls/member"
 COVERED_TERMS = {13, 14, 15, 16, 17, 18}
 
 
+# The list asks for one page that is larger than the whole list. Example: on 29 November 2026 the list had 5,427
+# members, and an older value of this size was exactly 5,427. A new member after a by-election then fell off the page.
+PAGE_SIZE = 10000
+
+
+def members_of(payload: dict) -> list[dict]:
+    """Return the members of one answer of the member list. Stop when the answer does not hold the whole list.
+
+    The source gives the full count in metaDatasDto.totalElements. A page with fewer members than that count leaves
+    out members with no error, so the function stops instead.
+    """
+    members = payload.get("membersDtoList") or []
+    total = (payload.get("metaDatasDto") or {}).get("totalElements")
+    if total is None:
+        raise SystemExit("the member list gave no totalElements, so the job cannot check that the list is whole")
+    if len(members) < int(total):
+        raise SystemExit(f"the member list gave {len(members)} of {total} members. Raise PAGE_SIZE in load_roster.py")
+    return members
+
+
 def fetch_all_members() -> list[dict]:
-    resp = requests.get(MEMBER_API, params={"size": 5427, "page": 1}, timeout=60)
+    resp = requests.get(MEMBER_API, params={"size": PAGE_SIZE, "page": 1}, timeout=60)
     resp.raise_for_status()
-    return resp.json().get("membersDtoList", [])
+    return members_of(resp.json())
 
 
 def party_id(conn, code: str | None, name: str | None) -> int | None:
