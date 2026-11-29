@@ -37,7 +37,9 @@ from torko.llm.decision_model import (MODEL, DecisionError, StateTooLong, api_ke
 from torko.enrich.summaries.extract_entities import cell, fetch_speeches, free_stem, scope_filter
 from torko.jobs import guard, status as job_status
 
-TOKENS_PER_SPEECH = 2_600   # measured on 17,293 speeches on 6 November 2026: 44.0 million input tokens
+# Measured on the first run of the daily job (27 and 28 November 2026): about 3,400 input tokens for each speech.
+# An older value of 2,600 came from 17,293 older speeches on 6 November 2026, and was too low for new speeches.
+TOKENS_PER_SPEECH = 3_400
 
 FOLDER = results("judging")
 QUESTIONS_VERSION = "q5"

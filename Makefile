@@ -30,7 +30,7 @@ status:  ## the count of new debates at each stage, and the running run
 	$(RUN) torko.jobs.status show
 
 # ---------------------------------------------------------------------------------------------------------------
-# The daily job (internal doc 085). One run takes each new debate as far as it can go.
+# The daily job. One run takes each new debate as far as it can go.
 # The stages: fetched, parsed, named, summarised, tagged, bills, stances, published.
 # ---------------------------------------------------------------------------------------------------------------
 
@@ -46,7 +46,7 @@ daily-locked:
 
 daily-steps: members fetch parse named summarised tagged bills stances published
 
-members:  ## step 3.10: the member list first, so that a new member is known before the parser runs
+members:  ## the member list first, so that a new member is known before the parser runs
 	$(RUN) torko.identity.load_roster
 	$(RUN) torko.identity.load_party_history
 	$(RUN) torko.identity.load_added_people
@@ -60,12 +60,12 @@ parse:  ## stage `parsed`: turns and speeches of the new debates. No model.
 	$(RUN) torko.ingest.populate_speeches --pending
 	$(RUN) torko.jobs.status advance parsed
 
-# Step 3.4 is not built: the answers stay in pipeline.label_resolutions, and no turn gets a person from them yet.
+# The naming of turns is not built: the answers stay in pipeline.label_resolutions, and no turn gets a person from them yet.
 named:  ## stage `named`: ask the decision model about the new unnamed labels
 	$(RUN) torko.identity.resolve_labels --pending
 	$(RUN) torko.jobs.status advance named
 
-# Step 3.5: speeches of 4,800 words or more go to the stronger model. The check of the stage holds a debate until
+# Speeches of 4,800 words or more go to the stronger model. The check of the stage holds a debate until
 # each speech of 50 or more words has a summary.
 summarised:  ## stage `summarised`: the summary and the names of each new speech, and the summary vectors
 	$(RUN) torko.enrich.summaries.extract_entities --pending --min-words 50 --max-words 4799
@@ -95,7 +95,7 @@ stances:  ## stage `stances`: the stance and the points of each new speech, and 
 	$(RUN) torko.enrich.arguments.group_arguments --changed
 	$(RUN) torko.jobs.status advance stances
 
-# Step 3.12 is not built: these steps rebuild their whole tables. Each one calls no model.
+# A publish of only the new rows is not built: these steps rebuild their whole tables. Each one calls no model.
 published:  ## stage `published`: the stored views, the word search, the related tags, and the prebuilt answers
 	$(RUN) torko.web.refresh_speech_tags
 	$(RUN) torko.web.build_speech_search

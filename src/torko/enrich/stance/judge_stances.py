@@ -37,8 +37,14 @@ from sqlalchemy import text
 from torko.llm.decision_model import MODEL, DecisionError, StateTooLong, api_key, decide
 
 RESULTS = results("stance")
-# Measured on the 42 pairs of the first test: 93,491 input tokens for 30,655 words of speech.
-TOKENS_PER_WORD = 3.05
+# Measured on the first run of the daily job (27 and 28 November 2026): 1,028,763 input tokens for 386 pairs of a
+# speech and a bill, so about 2,665 tokens for each pair. An older estimate of 3.05 tokens for each word gave 842,440.
+TOKENS_PER_PAIR = 2_700
+
+
+def estimate_tokens(pairs: list) -> int:
+    """The input tokens that the pairs will take, before the first call."""
+    return len(pairs) * TOKENS_PER_PAIR
 
 
 def ask(pair: dict, key: str) -> dict:
@@ -85,8 +91,8 @@ def run_all(args) -> None:
     todo = [pair_row for pair_row in pairs if (pair_row.speech_id, pair_row.bill_id) not in done][:args.first]
     words = sum(pair_row.word_count for pair_row in todo)
     print(f"{len(pairs):,} pairs, {len(done):,} done, {len(todo):,} to ask, {words:,} words. "
-          f"Estimate: about {int(words * TOKENS_PER_WORD):,} input tokens.", flush=True)
-    max_tokens = guard.check("judge_stances", int(words * TOKENS_PER_WORD), args.max_tokens)
+          f"Estimate: about {estimate_tokens(todo):,} input tokens.", flush=True)
+    max_tokens = guard.check("judge_stances", estimate_tokens(todo), args.max_tokens)
     if args.dry_run or not todo:
         return
     key = api_key()

@@ -1,4 +1,4 @@
-"""The stage of each debate in the daily update job, and the runs of the job (step 3.1 of the daily job spec).
+"""The stage of each debate in the daily update job, and the runs of the job.
 
 Example. Run 12 fetches 40 debates and fails at the summaries. The next night, run 13 fetches 5 more debates.
 The 40 debates of run 12 are still at the stage "named", so the summary step of run 13 selects all 45 debates.

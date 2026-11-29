@@ -1,4 +1,4 @@
-# The hard limit of each paid step for one run, in tokens (step 3.2 of the daily job spec).
+# The hard limit of each paid step for one run, in tokens.
 #
 # A step estimates its tokens from its count before the first call. When the estimate is above the limit, the step
 # stops with no call and exits with an error. The estimate counts every token that the provider bills: input, output,
@@ -17,12 +17,12 @@
 resolve_labels = 200_000        # about 1,900 tokens for each label that needs the decision model
 extract_entities = 1_500_000    # about 1,723 tokens + 1 token for each word of the speech, + 342 output
 embed_summaries = 100_000       # about 150 tokens for each summary
-judge_items = 1_500_000         # about 2,600 tokens for each speech
+judge_items = 2_000_000         # about 3,400 tokens for each speech: 272 x 3,400 x 2 = about 1.85 million
 link_entities = 400_000         # about 1,000 tokens for each new name
 extract_bills = 150_000         # about 9,000 tokens for each government-bill debate
 judge_bills = 100_000           # about 1,500 tokens for each bill name
 merge_bills = 100_000           # pairs of bill names, and the joined summary of a bill
-judge_stances = 500_000         # about 2,400 tokens for each pair of a speech and a bill
+judge_stances = 500_000         # about 2,700 tokens for each pair of a speech and a bill (185 pairs)
 extract_arguments = 600_000     # about 4,400 tokens for each pair of a speech and a bill
 group_arguments = 400_000       # the whole list of points of each changed bill side
 embed_arguments = 100_000       # about 60 tokens for each point

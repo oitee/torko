@@ -1,4 +1,4 @@
-"""A hard limit on the tokens of each paid step (step 3.2 of the daily job spec).
+"""A hard limit on the tokens of each paid step.
 
 Example. A bug in a selection chooses 41,955 old names instead of 50 new names. The link step estimates
 41,955 x 1,000 tokens, which is far above its limit of 400,000. So it stops before its first call, and the
