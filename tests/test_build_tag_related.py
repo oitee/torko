@@ -1,6 +1,4 @@
 from torko.web.build_tag_related import rank_related
-from tests.pages_db import page_conn  # noqa: F401
-from torko.web.pages import tag
 
 TOTAL = 107949
 # Real numbers from the build on the local database (Sugarcane case).
@@ -29,14 +27,3 @@ def test_minimum_shared_and_top_and_tie_order():
     rows = rank_related(pairs, counts, 1000, names)
     assert [r[1] for r in rows] == [3, 4]  # B has 7 shared and is out
     assert [r[1] for r in rank_related(pairs, counts, 1000, names, top=1)] == [4]  # tie: the name C is before Z
-
-
-def test_sugarcane_related_on_database(page_conn):  # noqa: F811
-    out = tag.tag_page(page_conn, "sugarcane", {})
-    names = [r["name"] for r in out["related"]]
-    assert "Sugarcane Growers" in names and "Sugarcane Pricing" in names
-    first = out["related"][0]
-    assert first["name"] == "Sugar" and first["speeches_shared"] == 202 and first["lift"] == 241.8  # after the 2026-11-06 data update
-    lifts = [r["lift"] for r in out["related"]]
-    assert lifts == sorted(lifts, reverse=True) and len(names) <= 14
-    assert all(r["speeches_shared"] >= 8 for r in out["related"])

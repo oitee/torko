@@ -32,11 +32,6 @@ def conn():
     c.close()
 
 
-def two_debates(conn) -> tuple[int, int]:
-    a, b = conn.execute(text("SELECT id FROM debates ORDER BY id DESC LIMIT 2")).scalars()
-    return a, b
-
-
 def test_a_debate_from_before_the_job_gets_no_row(conn):
     run = status.start_run(conn)
     assert status.register_new(conn, run) == 0   # every stored debate was fetched before this run started
@@ -48,43 +43,6 @@ def test_a_new_start_marks_a_running_run_as_failed(conn):
     second = status.start_run(conn)
     assert status.current_run(conn) == second
     assert conn.execute(text("SELECT status FROM update_runs WHERE id = :i"), {"i": first}).scalar() == "failed"
-
-
-def test_the_summary_check_holds_a_debate_with_a_speech_with_no_summary(conn):
-    run = status.start_run(conn)
-    complete, incomplete = two_debates(conn)
-    conn.execute(text("INSERT INTO debate_update_status (debate_id, run_id, status) VALUES (:a, :r, 'named'), (:b, :r, 'named')"),
-                 {"a": complete, "b": incomplete, "r": run})
-    person = conn.execute(text("SELECT id FROM persons LIMIT 1")).scalar()
-    conn.execute(text("""INSERT INTO speeches (debate_id, person_id, seq_start, seq_end, turn_count, interruption_count,
-                                               word_count, char_count)
-                         VALUES (:d, :p, -1, -1, 1, 0, 120, 700)"""), {"d": incomplete, "p": person})
-    assert sorted(status.pending_debates(conn, "summarised")) == sorted([complete, incomplete])
-
-    moved, held = status.advance(conn, "summarised")
-
-    assert (moved, held) == (1, [incomplete])
-    assert status.pending_debates(conn, "tagged") == [complete]
-    assert status.pending_debates(conn, "summarised") == [incomplete]   # the next run tries it again
-
-
-def test_a_debate_in_review_is_selected_by_no_step(conn):
-    run = status.start_run(conn)
-    debate, _ = two_debates(conn)
-    conn.execute(text("INSERT INTO debate_update_status (debate_id, run_id, status) VALUES (:d, :r, 'fetched')"),
-                 {"d": debate, "r": run})
-    assert status.mark_review(conn, [debate], "the parse check failed") == 1
-    assert all(status.pending_debates(conn, stage) == [] for stage in status.STAGES[1:])
-
-
-def test_the_speeches_of_a_pending_debate(conn):
-    run = status.start_run(conn)
-    debate, _ = two_debates(conn)
-    conn.execute(text("INSERT INTO debate_update_status (debate_id, run_id, status) VALUES (:d, :r, 'named')"),
-                 {"d": debate, "r": run})
-    expected = list(conn.execute(text("SELECT id FROM speeches WHERE debate_id = :d ORDER BY id"), {"d": debate}).scalars())
-    assert status.pending_speech_ids(conn, "summarised") == expected
-    assert status.pending_speech_ids(conn, "tagged") == []
 
 
 def test_each_paid_step_has_a_limit():

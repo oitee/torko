@@ -60,7 +60,8 @@ def test_page_two_follows_page_one(page_conn):  # noqa: F811
 
 def test_word_search(page_conn):  # noqa: F811
     out = S.speeches(page_conn, {"q": "latur", "per_page": "50"})
-    assert out["total"] == 109
+    # No fixed count: the daily job adds speeches, so the count grows. The test checks that each result holds the word.
+    assert out["speeches"]
     for r in out["speeches"]:
         assert r["excerpt"] and r["excerpt"][r["marks"][0][0]:r["marks"][0][1]].lower() == "latur"
 
