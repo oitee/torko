@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, ScrollRestoration } from "react-router-dom";
-import SiteHeader from "./SiteHeader.jsx";
+import SiteHeader, { NAV_ITEMS } from "./SiteHeader.jsx";
 
 const THEMES = ["system", "light", "dark"];
 const THEME_KEY = "torko-theme";
@@ -38,10 +38,12 @@ export default function Layout() {
       <footer className="site-footer">
         <div className="container site-footer__inner">
           <nav className="site-footer__nav" aria-label="Footer">
-            <Link to="/search">Search</Link>
-            <Link to="/trends">Trends</Link>
-            <Link to="/parties">Parties</Link>
-            <Link to="/method">How Torko Works</Link>
+            {/* The footer shows the same pages as the header, in the same order. */}
+            {NAV_ITEMS.map((item) => (
+              <Link key={item.to} to={item.to}>
+                {item.label}
+              </Link>
+            ))}
           </nav>
           <p className="site-footer__source">
             Source: Lok Sabha debates on{" "}
