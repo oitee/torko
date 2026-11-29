@@ -11,7 +11,7 @@ RUN = set -a; . ./.env; set +a; $(PY) -m
 TERM_NOW ?= 18
 export TORKO_TOKEN_SCALE
 
-.PHONY: help install test serve daily daily-steps members fetch parse named summarised tagged bills stances published \
+.PHONY: help install test serve daily daily-locked daily-steps members fetch parse named summarised tagged bills stances published \
         status rebuild-empty-db
 
 help:  ## list the targets
@@ -34,7 +34,12 @@ status:  ## the count of new debates at each stage, and the running run
 # The stages: fetched, parsed, named, summarised, tagged, bills, stances, published.
 # ---------------------------------------------------------------------------------------------------------------
 
+# The lock (src/torko/jobs/lock.py) stops a second run while one run is still working. The second run starts no run,
+# so it does not mark the working run as failed.
 daily:  ## one run of the daily job: fetch, read, name, summarise, tag, bills, stances, publish
+	$(PY) -m torko.jobs.lock -- $(MAKE) --no-print-directory daily-locked
+
+daily-locked:
 	$(RUN) torko.jobs.status start
 	@$(MAKE) --no-print-directory daily-steps || { $(RUN) torko.jobs.status finish --status failed; exit 1; }
 	$(RUN) torko.jobs.status finish --status done
