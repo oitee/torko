@@ -16,7 +16,9 @@ from torko.ingest.debate_fetch_legacy import looks_legacy, split_by_speaker_lega
 from torko.db.db_roster import load_db_roster
 from torko.db.debate_store import read_debate_ids
 from torko.jobs import status
-from torko.identity.label_attribution import build_unique_index, label_alias_person, resolve_label_to_person
+from torko.identity.label_attribution import (
+    build_unique_index, label_alias_person, normalize_label, resolve_label_to_person,
+)
 
 
 def person_id_lookup(engine) -> dict[str, int]:
@@ -47,6 +49,20 @@ def label_alias_lookup(engine) -> dict[tuple[int, str], int]:
                 text("SELECT loksabha, speaker_label, person_id FROM label_aliases")
             ).fetchall()
         return {(r.loksabha, r.speaker_label): r.person_id for r in rows}
+    except Exception:
+        return {}
+
+
+def provisional_decision_lookup(engine) -> dict[tuple[int, object, str], int | None]:
+    """The name corrections of the manual review of provisional sittings: (term, date, normalised label) -> person.
+
+    A person of None means "this label names no person". Empty when the table does not exist yet.
+    """
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text(
+                "SELECT term, sitting_date, label, person_id FROM provisional_name_decisions")).fetchall()
+        return {(r.term, r.sitting_date, r.label): r.person_id for r in rows}
     except Exception:
         return {}
 
@@ -84,6 +100,7 @@ def main() -> None:
     persons = person_id_lookup(engine)
     aliases = alias_lookup(engine)
     label_aliases = label_alias_lookup(engine)
+    decisions = provisional_decision_lookup(engine)
     roles = role_id_lookup(engine)
     with engine.connect() as conn:
         roster_index = build_unique_index(
@@ -112,7 +129,7 @@ def main() -> None:
     for n, debate_id in enumerate(debate_ids, 1):
         with engine.connect() as conn:
             row = conn.execute(
-                text("SELECT id, loksabha, raw_html, mp_list_raw, source FROM debates WHERE id = :i"),
+                text("SELECT id, loksabha, raw_html, mp_list_raw, source, debate_date FROM debates WHERE id = :i"),
                 {"i": debate_id},
             ).one()
 
@@ -166,6 +183,11 @@ def main() -> None:
                 if pid is not None:
                     person_id = pid
                     name_source = "label-alias"
+            # The manual review of a provisional sitting has the last word on a label of that day, also "no person".
+            if row.source == "uncorrected" and role_id is None:
+                key = (row.loksabha, row.debate_date, normalize_label(seg.get("speakerLabel")))
+                if key in decisions:
+                    person_id, name_source = decisions[key], "review"
             values.append({
                 "debate_id": row.id,
                 "seq": seq,
