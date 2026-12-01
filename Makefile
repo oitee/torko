@@ -11,7 +11,7 @@ RUN = set -a; . ./.env; set +a; $(PY) -m
 TERM_NOW ?= 18
 export TORKO_TOKEN_SCALE
 
-.PHONY: help install test serve daily daily-locked daily-steps members fetch parse named summarised tagged bills stances published \
+.PHONY: help install test serve daily daily-locked daily-steps members fetch parse named summarised tagged bills stances provisional published \
         status rebuild-empty-db
 
 help:  ## list the targets
@@ -39,20 +39,26 @@ status:  ## the count of new debates at each stage, and the running run
 daily:  ## one run of the daily job: fetch, read, name, summarise, tag, bills, stances, publish
 	$(PY) -m torko.jobs.lock -- $(MAKE) --no-print-directory daily-locked
 
+# The run email shows the last lines of the log, so the report of the PDF path comes last, after a good run and after
+# a failed run.
 daily-locked:
 	$(RUN) torko.jobs.status start
-	@$(MAKE) --no-print-directory daily-steps || { $(RUN) torko.jobs.status finish --status failed; exit 1; }
+	@$(MAKE) --no-print-directory daily-steps || { $(RUN) torko.jobs.status finish --status failed; $(RUN) torko.ingest.pdf.report; exit 1; }
 	$(RUN) torko.jobs.status finish --status done
+	$(RUN) torko.ingest.pdf.report
 
-daily-steps: members fetch parse named summarised tagged bills stances published
+daily-steps: members fetch parse named summarised tagged bills stances provisional published
 
 members:  ## the member list first, so that a new member is known before the parser runs
 	$(RUN) torko.identity.load_roster
 	$(RUN) torko.identity.load_party_history
 	$(RUN) torko.identity.load_added_people
 
-fetch:  ## fetch the new debates of the current term, and register them at the stage `fetched`
+# Both steps run in each mode of TORKO_DAILY_SOURCE (src/torko/ingest/pdf/config.py). The PDF step stops at once in
+# the mode html. The HTML import never takes a debate of a day that has provisional debates.
+fetch:  ## fetch the new debates of the current term (HTML, and the uncorrected PDFs in the mode pdf), and register them
 	$(RUN) torko.ingest.import_debates --loksabha $(TERM_NOW)
+	$(RUN) torko.ingest.pdf.fetch_sittings --term $(TERM_NOW)
 	$(RUN) torko.jobs.status register
 
 parse:  ## stage `parsed`: turns and speeches of the new debates. No model.
@@ -94,6 +100,9 @@ stances:  ## stage `stances`: the stance and the points of each new speech, and 
 	$(RUN) torko.enrich.arguments.embed_arguments
 	$(RUN) torko.enrich.arguments.group_arguments --changed
 	$(RUN) torko.jobs.status advance stances
+
+provisional:  ## the provisional sittings whose stages are done: to your review, or to the site when the review is off
+	$(RUN) torko.ingest.pdf.promote
 
 # A publish of only the new rows is not built: these steps rebuild their whole tables. Each one calls no model.
 published:  ## stage `published`: the stored views, the word search, the related tags, and the prebuilt answers

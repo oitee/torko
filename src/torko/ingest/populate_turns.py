@@ -112,7 +112,7 @@ def main() -> None:
     for n, debate_id in enumerate(debate_ids, 1):
         with engine.connect() as conn:
             row = conn.execute(
-                text("SELECT id, loksabha, raw_html, mp_list_raw FROM debates WHERE id = :i"),
+                text("SELECT id, loksabha, raw_html, mp_list_raw, source FROM debates WHERE id = :i"),
                 {"i": debate_id},
             ).one()
 
@@ -146,6 +146,16 @@ def main() -> None:
                 if pid is not None:
                     person_id = pid
                     name_source = "minister-name"
+            # A provisional debate of the uncorrected PDF has no member anchors. Its label is matched with all person
+            # names, as the minister rule above does, before label_aliases.
+            if person_id is None and role_id is None and row.source == "uncorrected" and seg.get("speakerLabel"):
+                pid = resolve_label_to_person(
+                    seg.get("speakerLabel"), roster_index, _folded_key,
+                    is_presiding_label, is_crowd_label,
+                )
+                if pid is not None:
+                    person_id = pid
+                    name_source = "pdf-label"
             # A label that the parser could not link, but that label_aliases links
             # to one member for this term. Used last, so it never overrides the parser.
             if person_id is None and role_id is None:

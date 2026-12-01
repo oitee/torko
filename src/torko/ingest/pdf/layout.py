@@ -111,17 +111,26 @@ def page_lines(page, glyphs: dict[int, str] | None = None) -> tuple[list[dict], 
     return out, dev_mapped, dev_unmapped
 
 
-def read_pages(pdf: Path) -> list[dict]:
-    """The pages of one PDF: [{"lines", "dev_mapped", "dev_unmapped"}]."""
+def read_pages(pdf: Path, file_index: int = 0) -> list[dict]:
+    """The pages of one PDF: [{"lines", "dev_mapped", "dev_unmapped", "file", "page"}].
+
+    "file" is file_index, the place of the PDF in the list of the day. "page" is the page number in the PDF file,
+    from 1. The first page of each file starts the search for the page header again (build_sections).
+    """
     import pymupdf   # only the read of a real PDF needs PyMuPDF
 
     glyphs = load_table()
     pages = []
     with pymupdf.open(pdf) as doc:
-        for page in doc:
+        for number, page in enumerate(doc, 1):
             lines, dm, du = page_lines(page, glyphs)
-            pages.append({"lines": lines, "dev_mapped": dm, "dev_unmapped": du})
+            pages.append({"lines": lines, "dev_mapped": dm, "dev_unmapped": du, "file": file_index, "page": number})
     return pages
+
+
+def read_files(pdfs: list[Path]) -> list[dict]:
+    """The pages of the PDF files of one day, in the order of the list: the Full Day PDF, or the hourly PDFs."""
+    return [page for i, pdf in enumerate(pdfs) for page in read_pages(pdf, i)]
 
 
 # --- 2. Labels and headings ---------------------------------------------------------------------------------------
@@ -225,17 +234,26 @@ def is_heading(line: dict) -> bool:
 def build_sections(pages: Iterable[dict]) -> tuple[list[dict], dict]:
     """The sections of the day and the counts of the read.
 
-    pages: the result of read_pages, in order. A section is {"title", "start_page", "turns": [{"label", "text"}]}.
-    "start_page" is the page number that the page header prints. A turn with no label has the label None.
+    pages: the result of read_pages or read_files, in order. A section is
+    {"title", "start_page", "turns": [{"label", "text"}]}. "start_page" is the page number that the page header prints.
+    A turn with no label has the label None. When the pages carry "file" and "page", each section also gets
+    "pdf_file" and "pdf_page": the file and the page of the PDF where the section starts.
+
+    Each file of the day starts with the search for the first page header, so the cover of a Full Day PDF is skipped.
+    A turn goes on into the next file: a speech that crosses the end of an hourly PDF stays one turn.
     """
     sections = [{"title": START_TITLE, "start_page": None, "turns": []}]
     turn = None
     stats = {"pages": 0, "dev_mapped": 0, "dev_unmapped": 0, "front_matter_pages": 0}
     gaps = []
     started = False
+    current_file = None
     for page in pages:
         stats["pages"] += 1
         lines = page["lines"]
+        if page.get("file") != current_file:
+            current_file = page.get("file")
+            started = False
         if not started:
             if not any(PAGE_HEADER.match(line["text"]) for line in lines):
                 stats["front_matter_pages"] += 1
@@ -262,9 +280,10 @@ def build_sections(pages: Iterable[dict]) -> tuple[list[dict], dict]:
 
             label = find_label(line)
             last = sections[-1]
+            where = {"pdf_file": page["file"], "pdf_page": page["page"]} if "file" in page else {}
             if label and HEADING_KEY.match(label[0]):
                 title, inner = split_heading_line(label[0], label[1])
-                sections.append({"title": title, "start_page": page_no, "turns": []})
+                sections.append({"title": title, "start_page": page_no, "turns": [], **where})
                 turn = None
                 label = inner
                 if not label:
@@ -274,7 +293,7 @@ def build_sections(pages: Iterable[dict]) -> tuple[list[dict], dict]:
                 if not last["turns"] and last["title"] != START_TITLE:
                     last["title"] += " " + line["text"]     # a heading over two lines
                 else:
-                    sections.append({"title": line["text"], "start_page": page_no, "turns": []})
+                    sections.append({"title": line["text"], "start_page": page_no, "turns": [], **where})
                 turn = None
                 continue
             if label:
