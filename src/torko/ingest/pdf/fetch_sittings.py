@@ -11,6 +11,10 @@ For each day of the current session on or after TORKO_PDF_FROM:
     2. Compare the fingerprint of the list with the last version of the day in app.sittings. The same fingerprint
        means that nothing changed, and the day is not read again.
     3. A new or changed day is read from nothing: the Full Day PDF, or else the hourly PDFs in time order.
+       When the text of the read is the same as the text of the last version (the same content hash: section
+       numbers, titles, types and bodies, with no Question Hour and no file address), sansad.in changed only the
+       files, not the text. The last version then keeps its state and its debates. It gets the new file list, the
+       new fingerprint, and the new PDF addresses of its debates. No paid stage runs again.
     4. The quality gate reads the counts. A day that fails gets a sitting row with the state failed_gate and no debate.
     5. A day that passes gets a sitting row with the state processing, and one provisional debate for each section.
        Question Hour sections are not written. The command `python -m torko.jobs.status register` then gives the new
@@ -19,6 +23,9 @@ An older version that is still in processing is retired at once. An older versio
 site until the new version is published (promote.py).
 
 A day that has HTML debates is never read: two versions of one day must not be on the site.
+
+An error of one day (for example a sansad.in request that fails) goes to the log as "<date>: ERROR ...", and the step
+ends with success, so the rest of the nightly job runs. The day is read again on the next night.
 """
 from __future__ import annotations
 
@@ -94,6 +101,12 @@ def debate_rows(sections: list[dict], used: list[dict], term: int, session: int,
     return rows
 
 
+def content_hash(rows: list[dict]) -> str:
+    """The sha256 of the text of the debates of one read, with no file address and no sitting id."""
+    content = [(r["section_no"], r["title"], r["debate_type"], r["raw_html"]) for r in rows]
+    return hashlib.sha256(json.dumps(content, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
 INSERT_DEBATE = text("""
     INSERT INTO debates (loksabha, session, dbslno, sitting_id, section_no, source, type_source, raw_html, mp_list_raw,
                          title, debate_type, debate_date, source_url, raw_html_sha256, extra)
@@ -105,7 +118,7 @@ INSERT_DEBATE = text("""
 
 def last_version(conn, term: int, session: int, day: date):
     return conn.execute(text("""
-        SELECT id, version, fingerprint, state FROM sittings
+        SELECT id, version, fingerprint, state, content_sha256 FROM sittings
         WHERE term = :t AND session = :s AND sitting_date = :d ORDER BY version DESC LIMIT 1"""),
         {"t": term, "s": session, "d": day}).mappings().first()
 
@@ -144,22 +157,40 @@ def fetch_day(engine, term: int, session: int, iso: str, dry_run: bool = False) 
         return f"{iso}: would read version {version} from {what}"
     used, sections, counts = read_day(listed, VAR / "pdf" / iso / f"v{version}")
     reasons = gate.gate(counts)
+    rows = debate_rows(sections, used, term, session, day, sitting_id=0)
+    content = content_hash(rows)
+    if prev is not None and prev["content_sha256"] == content:
+        with engine.begin() as conn:
+            keep_version(conn, prev["id"], listed, fp, full, rows)
+        return (f"{iso}: the files changed but the text is the same as version {prev['version']} ({prev['state']}): "
+                f"new file list stored, no new version")
     with engine.begin() as conn:
         if prev is not None and prev["state"] == "processing":
             retire.retire(conn, [prev["id"]], "replaced", note=f"replaced by version {version} before its stages ended")
         sitting = conn.execute(text("""
-            INSERT INTO sittings (term, session, sitting_date, version, files, fingerprint, full_day, gate, state)
-            VALUES (:t, :s, :d, :v, CAST(:f AS jsonb), :fp, :full, CAST(:g AS jsonb), :st) RETURNING id"""),
+            INSERT INTO sittings (term, session, sitting_date, version, files, fingerprint, full_day, gate, state,
+                                  content_sha256)
+            VALUES (:t, :s, :d, :v, CAST(:f AS jsonb), :fp, :full, CAST(:g AS jsonb), :st, :c) RETURNING id"""),
             {"t": term, "s": session, "d": day, "v": version, "f": json.dumps(listed, ensure_ascii=False), "fp": fp,
              "full": full, "g": json.dumps({"counts": counts, "reasons": reasons}),
-             "st": "failed_gate" if reasons else "processing"}).scalar()
+             "st": "failed_gate" if reasons else "processing", "c": content}).scalar()
         if reasons:
             return f"{iso}: version {version} from {what} FAILED the quality gate: {'; '.join(reasons)}"
-        rows = debate_rows(sections, used, term, session, day, sitting)
+        rows = [{**r, "sitting_id": sitting} for r in rows]
         if rows:
             conn.execute(INSERT_DEBATE, rows)
     return (f"{iso}: version {version} from {what}: {len(rows)} debates written "
             f"({counts['words']} words, {counts['turns']} turns)")
+
+
+def keep_version(conn, sitting_id: int, listed: list[dict], fp: str, full: bool, rows: list[dict]) -> None:
+    """Store the new file list of a version whose text did not change, and the new PDF addresses of its debates."""
+    conn.execute(text("""UPDATE sittings SET files = CAST(:f AS jsonb), fingerprint = :fp, full_day = :full
+                         WHERE id = :i"""),
+                 {"f": json.dumps(listed, ensure_ascii=False), "fp": fp, "full": full, "i": sitting_id})
+    if rows:
+        conn.execute(text("UPDATE debates SET source_url = :source_url WHERE sitting_id = :sid AND section_no = :section_no"),
+                     [{"source_url": r["source_url"], "sid": sitting_id, "section_no": r["section_no"]} for r in rows])
 
 
 def main() -> None:
@@ -172,7 +203,11 @@ def main() -> None:
     log(cfg.describe())
     if not cfg.reads_pdf:
         return
-    found = current_session(args.term)
+    try:
+        found = current_session(args.term)
+    except Exception as exc:   # sansad.in does not answer: the rest of the nightly job must still run
+        log(f"ERROR: the session list of term {args.term} failed: {type(exc).__name__}: {exc}. No day read tonight.")
+        return
     if found is None:
         log(f"term {args.term} has no session with uncorrected PDFs")
         return
@@ -191,7 +226,8 @@ def main() -> None:
             failed += 1
             log(f"{iso}: ERROR {type(exc).__name__}: {exc}")
     if failed:
-        raise SystemExit(f"{failed} days failed")
+        # The step ends with success, so that the HTML import and the other stages of the night still run.
+        log(f"{failed} days failed and will be read again on the next night")
 
 
 if __name__ == "__main__":

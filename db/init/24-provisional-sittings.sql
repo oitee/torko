@@ -14,6 +14,7 @@
 --   full_day     true when the read used the Full Day PDF. False when it used the hourly PDFs.
 --   gate         the counts of the read and the reasons of the quality gate
 --   tokens       the token counts of the deleted answers of the version (see retire.py)
+--   content_sha256  the hash of the text of the read. A changed file list with the same text keeps the version.
 --   state        processing       the paid stages work on the debates
 --                failed_gate      the quality gate failed. No debate was written.
 --                awaiting_review  the stages are done. A person must approve the sitting.
@@ -49,6 +50,9 @@ CREATE INDEX IF NOT EXISTS sittings_state_idx ON app.sittings (state);
 -- tokens: the token counts of the answers of a version whose debates are deleted (retire.py), so that the cost of the
 -- PDF path stays known after a version is replaced or rejected.
 ALTER TABLE app.sittings ADD COLUMN IF NOT EXISTS tokens JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- content_sha256: the sha256 of the debates that the read wrote (or would write): the section numbers, the titles, the
+-- types, and the bodies, with no file address. A new file list with the same content gives no new version.
+ALTER TABLE app.sittings ADD COLUMN IF NOT EXISTS content_sha256 CHAR(64);
 
 ALTER TABLE app.debates ADD COLUMN IF NOT EXISTS sitting_id INTEGER REFERENCES app.sittings(id);
 ALTER TABLE app.debates ADD COLUMN IF NOT EXISTS section_no SMALLINT;

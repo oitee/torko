@@ -186,7 +186,7 @@ GOOD = {"pages": 2, "front_matter_pages": 0, "sections": 3, "turns": 3, "labelle
 def sansad(monkeypatch):
     """A mocked sansad.in: the test sets state["files"] and state["counts"]."""
     state = {"files": [{"fileName": "11:00AM to 12:00PM", "fileUrl": "https://x/1"}], "sizes": {"https://x/1": 10},
-             "counts": dict(GOOD), "reads": 0}
+             "counts": dict(GOOD), "reads": 0, "sections": SECTIONS}
     monkeypatch.setattr(files, "file_list", lambda *a: state["files"])
     monkeypatch.setattr(files, "file_size", lambda url: state["sizes"][url])
     monkeypatch.setattr(files, "with_sizes", lambda fl, size=None: [
@@ -194,7 +194,7 @@ def sansad(monkeypatch):
 
     def read_day(listed_, folder):
         state["reads"] += 1
-        one_file = [{**sec, "pdf_file": 0} if "pdf_file" in sec else sec for sec in SECTIONS]
+        one_file = [{**sec, "pdf_file": 0} if "pdf_file" in sec else sec for sec in state["sections"]]
         return listed_, one_file, state["counts"]
     monkeypatch.setattr(fetch_sittings, "read_day", read_day)
     return state
@@ -217,9 +217,11 @@ def test_a_new_day_is_read_and_a_second_run_adds_nothing(conn, sansad):
 def test_a_changed_file_list_gives_a_new_version_and_retires_a_version_that_is_still_processing(conn, sansad):
     engine = OneConnection(conn)
     fetch_sittings.fetch_day(engine, 18, 99, DAY)
-    sansad["sizes"]["https://x/1"] = 11                       # the same file, with a new size
+    sansad["sizes"]["https://x/1"] = 11                       # the same file, with a new size and a new text
+    sansad["sections"] = SECTIONS + [{"title": "PAPERS LAID ON THE TABLE", "start_page": 9,
+                                      "turns": [{"label": "SHRI E (F)", "text": "I lay the papers."}]}]
     assert "version 2" in fetch_sittings.fetch_day(engine, 18, 99, DAY)
-    assert versions(conn) == [(1, "replaced", 0), (2, "processing", 2)]
+    assert versions(conn) == [(1, "replaced", 0), (2, "processing", 3)]
 
 
 def test_a_published_version_stays_on_the_site_until_the_new_version_is_published(conn, sansad):
@@ -228,11 +230,67 @@ def test_a_published_version_stays_on_the_site_until_the_new_version_is_publishe
     conn.execute(text("UPDATE sittings SET state = 'published' WHERE sitting_date = :d"), {"d": DAY})
     sansad["files"].append({"fileName": "Full Day", "fileUrl": "https://x/9"})
     sansad["sizes"]["https://x/9"] = 99
+    sansad["sections"] = [SECTIONS[0], SECTIONS[2]]
     assert "version 2 from the Full Day PDF" in fetch_sittings.fetch_day(engine, 18, 99, DAY)
     assert versions(conn) == [(1, "published", 2), (2, "processing", 2)]
     new = conn.execute(text("SELECT id FROM sittings WHERE sitting_date = :d AND version = 2"), {"d": DAY}).scalar()
     promote.publish(conn, new)
     assert versions(conn) == [(1, "replaced", 0), (2, "published", 2)]
+
+
+def test_new_files_with_the_same_text_keep_the_version_and_store_the_new_addresses(conn, sansad):
+    engine = OneConnection(conn)
+    fetch_sittings.fetch_day(engine, 18, 99, DAY)
+    conn.execute(text("UPDATE sittings SET state = 'published' WHERE sitting_date = :d"), {"d": DAY})
+    sansad["files"] = [{"fileName": "11:00AM to 12:00PM", "fileUrl": "https://x/1-new"}]   # a new address
+    sansad["sizes"]["https://x/1-new"] = 12                                                 # and a new size
+    line_ = fetch_sittings.fetch_day(engine, 18, 99, DAY)
+    assert "the text is the same as version 1 (published)" in line_
+    assert sansad["reads"] == 2
+    assert versions(conn) == [(1, "published", 2)]
+    urls = set(conn.execute(text("SELECT d.source_url FROM debates d JOIN sittings s ON s.id = d.sitting_id "
+                                 "WHERE s.sitting_date = :d"), {"d": DAY}).scalars())
+    assert urls == {"https://x/1-new#page=1", "https://x/1-new#page=3"}
+    assert "no change since version 1" in fetch_sittings.fetch_day(engine, 18, 99, DAY)   # the new fingerprint is stored
+
+
+def test_the_content_hash_reads_the_text_and_not_the_file_address():
+    rows = fetch_sittings.debate_rows(SECTIONS, USED, 18, 8, date(2026, 11, 30), sitting_id=1)
+    moved = fetch_sittings.debate_rows(SECTIONS, [{**u, "url": u["url"] + "-new"} for u in USED], 18, 8,
+                                       date(2026, 11, 30), sitting_id=2)
+    assert fetch_sittings.content_hash(rows) == fetch_sittings.content_hash(moved)
+    other = [{**SECTIONS[2], "turns": [{"label": "SHRI C (D)", "text": "Other words."}]}]
+    assert fetch_sittings.content_hash(fetch_sittings.debate_rows(other, USED, 18, 8, date(2026, 11, 30), 1)) != \
+        fetch_sittings.content_hash(rows)
+
+
+def test_an_error_of_one_day_goes_to_the_log_and_the_step_ends_with_success(monkeypatch, capsys):
+    monkeypatch.setattr(config, "load", lambda: config.PdfConfig("pdf", date(2026, 11, 30), True))
+    monkeypatch.setattr(fetch_sittings, "current_session", lambda term: (8, ["2026-12-01", "2026-11-30"]))
+    monkeypatch.setattr(fetch_sittings, "get_engine", lambda: None)
+
+    def fetch_day(engine, term, session, iso, dry_run=False):
+        if iso == "2026-11-30":
+            raise ConnectionError("the size request failed")
+        return f"{iso}: no change"
+    monkeypatch.setattr(fetch_sittings, "fetch_day", fetch_day)
+    monkeypatch.setattr("sys.argv", ["fetch_sittings"])
+    fetch_sittings.main()                       # no SystemExit
+    out = capsys.readouterr().out
+    assert "2026-11-30: ERROR ConnectionError: the size request failed" in out
+    assert "2026-12-01: no change" in out
+    assert "1 days failed and will be read again on the next night" in out
+
+
+def test_a_failed_session_list_reads_no_day_and_ends_with_success(monkeypatch, capsys):
+    monkeypatch.setattr(config, "load", lambda: config.PdfConfig("pdf", date(2026, 11, 30), True))
+
+    def down(term):
+        raise TimeoutError("sansad.in did not answer")
+    monkeypatch.setattr(fetch_sittings, "current_session", down)
+    monkeypatch.setattr("sys.argv", ["fetch_sittings"])
+    fetch_sittings.main()
+    assert "ERROR: the session list of term 18 failed" in capsys.readouterr().out
 
 
 def test_a_day_that_fails_the_gate_gets_no_debate(conn, sansad):
