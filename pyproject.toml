@@ -17,12 +17,16 @@ dependencies = [
     "psycopg[binary]==3.2.13",
     "gunicorn==23.0.0",
     "swagger-ui-bundle==1.1.0",
+    # Reads the uncorrected PDFs of a sitting (src/torko/ingest/pdf/). Licence: AGPL-3.0.
+    "pymupdf==2.2",
 ]
 
 [project.optional-dependencies]
 # The subject steps group names by their vectors.
 subjects = ["numpy"]
 dev = ["pytest==9.1.1"]
+# Builds the glyph table of the Utsaah font (data/pdf/) from the font file. The daily job does not need it.
+pdf-glyphs = ["fonttools==4.69.1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
