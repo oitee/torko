@@ -101,7 +101,7 @@ UPSERT = text("""
         :debate_type_code, :debate_date, :contents, :keywords, :member_names,
         :source_url, :raw_html_sha256, :extra
     )
-    ON CONFLICT (loksabha, session, dbslno) DO UPDATE SET
+    ON CONFLICT (loksabha, session, dbslno) WHERE dbslno IS NOT NULL DO UPDATE SET
         raw_html         = EXCLUDED.raw_html,
         mp_list_raw      = EXCLUDED.mp_list_raw,
         title            = EXCLUDED.title,
@@ -176,25 +176,48 @@ def fetch_one(loksabha: int, rec: dict, retries: int = 3) -> tuple[dict | None, 
 
 
 def existing_keys(engine) -> set[tuple[int, int, int]]:
+    """The keys of the stored HTML debates. A provisional debate has no dbslno, so it has no key here."""
     with engine.connect() as conn:
         return {
             (int(r[0]), int(r[1]), int(r[2]))
-            for r in conn.execute(text("SELECT loksabha, session, dbslno FROM debates"))
+            for r in conn.execute(text("SELECT loksabha, session, dbslno FROM debates WHERE dbslno IS NOT NULL"))
         }
 
 
 def stored_count(engine, loksabha: int) -> int:
     with engine.connect() as conn:
         return int(conn.execute(
-            text("SELECT count(*) FROM debates WHERE loksabha = :ls"), {"ls": loksabha},
+            text("SELECT count(*) FROM debates WHERE loksabha = :ls AND dbslno IS NOT NULL"), {"ls": loksabha},
         ).scalar_one())
+
+
+def provisional_dates(engine) -> set[date]:
+    """The dates that have provisional debates from the uncorrected PDF.
+
+    The HTML import never takes a debate of such a date, in each mode of the daily job. Two versions of one day must
+    not be on the site. A later step replaces the provisional debates of a day with its HTML debates.
+    """
+    with engine.connect() as conn:
+        return set(conn.execute(text(
+            "SELECT DISTINCT debate_date FROM debates WHERE source = 'uncorrected' AND debate_date IS NOT NULL")).scalars())
+
+
+def held_by_guard(refs: list[dict], dates: set[date]) -> list[dict]:
+    """The search records whose date has provisional debates. The search record gives the date before any fetch."""
+    return [r for r in refs if parse_sansad_date(r.get("debateDate")) in dates]
 
 
 def import_term(engine, loksabha: int, workers: int, batch_size: int,
                 skip: set[tuple[int, int, int]], limit: int | None,
-                dry_run: bool) -> tuple[int, list[str], int]:
-    """Import one term. Return (rows written, errors, debates enumerated)."""
+                dry_run: bool, held_dates: set[date] = frozenset()) -> tuple[int, list[str], int]:
+    """Import one term. Return (rows written, errors, debates enumerated and not held by the guard)."""
     refs = enumerate_refs(loksabha)
+    held = held_by_guard(refs, held_dates)
+    if held:
+        days = sorted({parse_sansad_date(r.get("debateDate")).isoformat() for r in held})
+        log(f"LS{loksabha}: {len(held)} debates skipped, because their date has provisional debates: {', '.join(days)}")
+        held_ids = {id(r) for r in held}
+        refs = [r for r in refs if id(r) not in held_ids]
     todo = [r for r in refs if (loksabha, int(r["session"]), int(r["dbSlno"])) not in skip]
     stored = len(refs) - len(todo)
     if limit is not None:
@@ -244,6 +267,7 @@ def main() -> None:
     engine = get_engine()
     terms = tuple(sorted(set(args.loksabha))) if args.loksabha else TERMS
     skip = set() if args.refetch else existing_keys(engine)
+    held_dates = provisional_dates(engine)
     log(f"terms={list(terms)} workers={args.workers} already stored={len(skip)}"
         f"{' DRY RUN' if args.dry_run else ''}")
 
@@ -251,7 +275,7 @@ def main() -> None:
     total, all_errors, enumerated = 0, [], {}
     for ls in terms:
         written, errors, found = import_term(engine, ls, args.workers, args.batch_size,
-                                             skip, args.limit, args.dry_run)
+                                             skip, args.limit, args.dry_run, held_dates)
         total += written
         all_errors.extend(errors)
         enumerated[ls] = found
