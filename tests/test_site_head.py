@@ -44,3 +44,12 @@ def test_a_long_description_is_cut_at_a_whole_word():
 def test_tags_and_entities_of_a_debate_title_are_removed():
     raw = "Verma, member, 6<sup>th</sup> and <span style='mso-bidi-font-weight:bold'>Government&#8217;s move</span>"
     assert site_head.plain(raw) == "Verma, member, 6th and Government’s move"
+
+
+def test_render_adds_noindex_once_and_keeps_the_title_when_the_head_has_none():
+    page = "<html><head><title>Torko</title></head><body></body></html>"
+    out = site_head.render(page, {"noindex": True})
+    assert out.count('<meta name="robots" content="noindex">') == 1
+    assert "<title>Torko</title>" in out
+    assert site_head.render(out, {"noindex": True}).count("noindex") == 1
+    assert "noindex" not in site_head.render(page, {"title": "T", "description": "D"})

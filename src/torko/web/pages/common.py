@@ -188,7 +188,7 @@ def speech_rows(conn, speech_ids, with_tags=True):
     rows = conn.execute(text(f"""
         SELECT s.id, s.person_id, pe.name AS member, pa.party, pa.seat, pa.state,
                d.debate_date, d.loksabha, d.session, s.word_count, d.title, d.debate_type,
-               d.source_url, se.summary,
+               d.source_url, d.source, se.summary,
                (SELECT count(*) FROM speeches s2 WHERE s2.debate_id = s.debate_id AND s2.seq_start <= s.seq_start) AS position,
                (SELECT count(*) FROM speeches s2 WHERE s2.debate_id = s.debate_id) AS n_in_debate,
                CASE WHEN s.person_id IS NULL THEN
@@ -212,7 +212,7 @@ def speech_rows(conn, speech_ids, with_tags=True):
             "date": r["debate_date"].isoformat() if r["debate_date"] else None,
             "term": r["loksabha"], "session": r["session"], "words": r["word_count"],
             "debate": tidy_title(r["title"]), "debate_type": tidy_type(r["debate_type"]),
-            "source_url": r["source_url"], "summary": r["summary"],
+            "source_url": r["source_url"], "source": r["source"], "summary": r["summary"],
             "kind": speech_kind(r["debate_type"]), "kind_label": KIND_LABELS[speech_kind(r["debate_type"])],
             "short": (r["word_count"] or 0) < SHORT_WORDS,
             "position": r["position"], "of": r["n_in_debate"], "printed": r["printed"],

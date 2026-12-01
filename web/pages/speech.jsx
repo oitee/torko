@@ -22,6 +22,7 @@ import SpeechTags from "./speech/SpeechTags.jsx";
 import SpeechText from "./speech/SpeechText.jsx";
 import "./speech.css";
 import PartyLink from "../components/PartyLink.jsx";
+import { isUncorrected, originalLabel, UNCORRECTED_NOTE } from "../components/Uncorrected.jsx";
 
 // Map speech language code to full English description.
 function languageWord(lang) {
@@ -116,6 +117,9 @@ export default function Speech() {
   const answerBlock = (
     <div className={`speech-header ${longTitle ? "speech-header--long-title" : ""}`}>
       <PageAnswer>{speech.debate || "Speech"}</PageAnswer>
+      {isUncorrected(speech) && (
+        <p className="speech-header__uncorrected meta">{UNCORRECTED_NOTE}</p>
+      )}
 
       <div className="speech-header__member">
         {speech.member ? (
@@ -176,7 +180,7 @@ export default function Speech() {
         </div>
         {speech.source_url && (
           <Button variant="text" href={speech.source_url}>
-            Read the original on sansad.in
+            {originalLabel(speech)}
           </Button>
         )}
       </div>
@@ -229,7 +233,9 @@ export default function Speech() {
             <>
               <dt>Link</dt>
               <dd>
-                <a href={speech.source_url} target="_blank" rel="noopener noreferrer">sansad.in</a>
+                <a href={speech.source_url} target="_blank" rel="noopener noreferrer">
+                  {isUncorrected(speech) ? "sansad.in, uncorrected PDF" : "sansad.in"}
+                </a>
               </dd>
             </>
           )}

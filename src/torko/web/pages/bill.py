@@ -103,7 +103,7 @@ def reason_rows(rows):
         group = groups.setdefault(row["group"], {"side": row["side"], "label": row["label"], "points": 0, "who": {}, "anon": []})
         group["points"] += 1
         quote = {"member_id": row["person_id"], "member": row["member"], "party": row["party"],
-                 "speech_id": row["speech_id"], "quote": row["quote"]}
+                 "speech_id": row["speech_id"], "quote": row["quote"], "source": row.get("source")}
         if row["person_id"] is None:
             group["anon"].append(quote)
         else:
@@ -148,7 +148,7 @@ def canonical_id(conn, bill_id):
 def load_debates(conn, kept):
     """The debates of the kept bill and of the bills merged into it, in date order."""
     return conn.execute(text("""
-        SELECT DISTINCT d.id, d.loksabha, d.session, d.dbslno, d.debate_date, d.title, d.source_url
+        SELECT DISTINCT d.id, d.loksabha, d.session, d.dbslno, d.debate_date, d.title, d.source_url, d.source
         FROM debate_bills db JOIN bills x ON x.id = db.bill_id
         JOIN debates d ON d.id = db.debate_id
         WHERE db.kept AND COALESCE(x.merged_into, x.id) = :b
@@ -161,7 +161,7 @@ def load_stance_rows(conn, kept):
     own counts the points of the speech on the side of its stance, and other counts its points on the other side.
     """
     rows = conn.execute(text(f"""
-        SELECT ss.speech_id, ss.stance, s.person_id, s.word_count AS words, pa.party, d.debate_date,
+        SELECT ss.speech_id, ss.stance, s.person_id, s.word_count AS words, pa.party, d.debate_date, d.source,
                COALESCE(point_counts.n_for, 0) AS n_for, COALESCE(point_counts.n_against, 0) AS n_against
         FROM speech_stances ss JOIN speeches s ON s.id = ss.speech_id JOIN debates d ON d.id = s.debate_id
         LEFT JOIN (SELECT speech_id, count(*) FILTER (WHERE side = 'for') AS n_for,
@@ -203,7 +203,8 @@ def load_same_name(conn, kept):
 def load_points(conn, kept):
     """The grouped points of the bill, in the order of the debate: the input of reason_rows."""
     return conn.execute(text(f"""
-        SELECT ba.id AS "group", ba.side, ba.label, s.person_id, pe.name AS member, pa.party, a.speech_id, a.quote
+        SELECT ba.id AS "group", ba.side, ba.label, s.person_id, pe.name AS member, pa.party, a.speech_id, a.quote,
+               d.source
         FROM bill_arguments ba
         JOIN speech_arguments a ON a.bill_argument_id = ba.id
         JOIN speeches s ON s.id = a.speech_id JOIN debates d ON d.id = s.debate_id
@@ -215,7 +216,8 @@ def load_points(conn, kept):
 def debate_entry(debate):
     return {"id": debate["id"], "title": tidy_title(" ".join((debate["title"] or "").split())),
             "date": debate["debate_date"].isoformat() if debate["debate_date"] else None,
-            "term": debate["loksabha"], "session": debate["session"], "source_url": debate["source_url"]}
+            "term": debate["loksabha"], "session": debate["session"], "source_url": debate["source_url"],
+            "source": debate["source"]}
 
 
 def bill_page(conn, bill_id, args=None):
@@ -250,6 +252,7 @@ def bill_page(conn, bill_id, args=None):
         "members": len(members),
         "member_counts": stance_counts(member["stance"] for member in members.values()),
         "unidentified_speeches": sum(1 for row in rows if row["person_id"] is None),
+        "uncorrected_speeches": sum(1 for row in rows if row["source"] == "uncorrected"),
         "parties": parties,
         "samples": [{**sample_rows[sid], "stance": stance} for stance, sid in samples if sid in sample_rows],
         "small": small,
@@ -261,7 +264,9 @@ def bill_page(conn, bill_id, args=None):
         "same_name": [{"id": other["id"], "name": other["name"], "year": other["year"], "term": other["loksabha"],
                        "side": other["side"]} for other in same_name],
         "counts_note": "speeches counts the speeches with a stance on this bill. speech_counts splits them by stance. "
-                       "members and member_counts count identified members. A stance is what a member said, not a vote.",
+                       "members and member_counts count identified members. A stance is what a member said, not a vote. "
+                       "uncorrected_speeches counts the speeches from the uncorrected text of sansad.in, which the "
+                       "counts include.",
     }
 
 

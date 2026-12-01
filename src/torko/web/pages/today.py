@@ -84,10 +84,10 @@ def debates_for(conn, days):
         "SELECT s.id FROM speeches s JOIN debates d ON d.id = s.debate_id WHERE d.debate_date = ANY(:days)"), {"days": days})]
     rows = conn.execute(text(f"""
         WITH {LOCAL_TAGS_CTE}
-        SELECT d.debate_date AS day, d.id, d.title, d.debate_type, d.source_url, t.tag, t.type, count(*) AS n
+        SELECT d.debate_date AS day, d.id, d.title, d.debate_type, d.source_url, d.source, t.tag, t.type, count(*) AS n
         FROM debates d JOIN speeches s ON s.debate_id = d.id
         LEFT JOIN speech_tags st ON st.speech_id = s.id LEFT JOIN tags t ON t.id = st.tag_id
-        WHERE d.debate_date = ANY(:days) GROUP BY 1, 2, 3, 4, 5, 6, 7"""), {"days": days, "ids": ids}).mappings().all()
+        WHERE d.debate_date = ANY(:days) GROUP BY 1, 2, 3, 4, 5, 6, 7, 8"""), {"days": days, "ids": ids}).mappings().all()
     words = dict(conn.execute(text(
         "SELECT debate_id, sum(word_count) FROM turns WHERE debate_id IN (SELECT id FROM debates WHERE debate_date = ANY(:days)) GROUP BY 1"),
         {"days": days}).all())
@@ -98,7 +98,7 @@ def debates_for(conn, days):
     by = {}
     for r in rows:
         d = by.setdefault(r["id"], {"day": r["day"], "id": r["id"], "title": r["title"], "type": r["debate_type"],
-                                    "url": r["source_url"], "subj": []})
+                                    "url": r["source_url"], "source": r["source"], "subj": []})
         if r["tag"] and r["type"] not in ("role", "place"):
             d["subj"].append((r["n"], r["tag"]))
     out = {}
@@ -109,7 +109,7 @@ def debates_for(conn, days):
     for day, lst in out.items():
         lst.sort(key=lambda x: x[:3])
         res[day] = [{"id": d["id"], "title": tidy_title(re.sub(r"\s+", " ", d["title"] or "").strip()),
-                     "type": tidy_type((d["type"] or "").strip()), "source_url": d["url"], "tagged_speeches": -k0,
+                     "type": tidy_type((d["type"] or "").strip()), "source_url": d["url"], "source": d["source"], "tagged_speeches": -k0,
                      "words": -k1,
                      "subjects": [{"name": t, "slug": slug(t)} for _, t in d["subj"][:TOP_SUBJECTS]]}
                     for k0, k1, _, d in lst[:TOP_DEBATES]]
@@ -119,7 +119,7 @@ def debates_for(conn, days):
 def best_quote(conn, day):
     """Return (sentence, turn row, language) for the best quote of the day, or None."""
     turns = conn.execute(text(f"""
-        SELECT t.id, t.text, t.speaker_label, pe.id AS mid, pe.name, d.id AS debate_id, d.title, d.source_url,
+        SELECT t.id, t.text, t.speaker_label, pe.id AS mid, pe.name, d.id AS debate_id, d.title, d.source_url, d.source,
                pa.party, pa.seat, pa.state
         FROM turns t JOIN debates d ON d.id = t.debate_id JOIN speeches s ON s.id = t.speech_id
         JOIN persons pe ON pe.id = t.person_id
@@ -171,13 +171,13 @@ def today_page(conn, args):
     for y, day in chosen.items():
         it = {"year": y, "date": day.isoformat(), "days_from": (day - target_date(y, month_day)).days,
               "debates": all_debates.get(day, []), "member": None, "member_id": None, "party": None, "seat": None, "state": None,
-              "debate": None, "quote": None, "lang": None, "source_url": None}
+              "debate": None, "quote": None, "lang": None, "source_url": None, "source": None}
         found = cached(("quote", day), lambda: best_quote(conn, day))
         if found:
             s, t, lang = found
             it.update(member=t["name"], member_id=t["mid"], party=t["party"], seat=t["seat"], state=t["state"],
                       debate=tidy_title(re.sub(r"\s+", " ", t["title"] or "").strip()), quote=s, lang=lang,
-                      source_url=t["source_url"])
+                      source_url=t["source_url"], source=t["source"])
         items.append(it)
     return {"month": month_day[0], "day": month_day[1], "window": WINDOW, "counts_note": COUNTS_NOTE,
             "order_notes": {"items": "by year, latest first; one item per year with a sitting day inside the window",

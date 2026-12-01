@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import Button from "./Button.jsx";
+import Uncorrected from "./Uncorrected.jsx";
 import {
   SPEAKER_NOT_IDENTIFIED,
   formatDateLong,
@@ -92,6 +93,7 @@ export default function SpeechGrid({ speeches = [], meta, href, action = "See al
                   ) : (
                     <span />
                   )}
+                  <Uncorrected item={s} />
                   {s.words != null && (
                     <span className="speech-card__words mono">
                       {formatNumber(s.words)} words

@@ -95,6 +95,8 @@ def site_page(**kw):
         with pages_api.get_engine().connect() as conn:
             if not site_exists.exists(conn, request.url_rule.rule, kw):
                 return site_index(404)
+            if "debate_id" in kw and site_head.debate_is_provisional(conn, kw["debate_id"]):
+                return site_index_with_head({"noindex": True})
     return site_index()
 
 

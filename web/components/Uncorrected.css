@@ -1,0 +1,12 @@
+/* The sign of the uncorrected text. All values come from tokens.css. */
+.uncorrected {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 0 var(--space-1);
+  border: 1px dashed var(--source-meaning);
+  color: var(--source-meaning);
+  font-family: var(--font-mono);
+  font-size: var(--size-count);
+  line-height: var(--lh-count);
+  white-space: nowrap;
+}

@@ -100,7 +100,7 @@ def speech_page(conn, speech_id, args=None):
     s = conn.execute(text(f"""
         SELECT s.id, s.debate_id, s.person_id, s.seq_start, s.seq_end, s.turn_count, s.interruption_count,
                s.word_count, pe.id AS mid, pe.name AS member, pa.party, pa.seat, pa.state,
-               d.debate_date, d.loksabha, d.session, d.title, d.debate_type, d.source_url,
+               d.debate_date, d.loksabha, d.session, d.title, d.debate_type, d.source_url, d.source,
                se.summary, se.language
         FROM speeches s JOIN debates d ON d.id = s.debate_id
         LEFT JOIN persons pe ON pe.id = s.person_id
@@ -155,7 +155,7 @@ def speech_page(conn, speech_id, args=None):
         "member": s["member"], "member_id": s["mid"], "party": s["party"], "seat": s["seat"], "state": s["state"],
         "date": s["debate_date"].isoformat() if s["debate_date"] else None,
         "term": s["loksabha"], "session": s["session"], "debate": tidy_title(title),
-        "debate_type": tidy_type(s["debate_type"]), "source_url": s["source_url"],
+        "debate_type": tidy_type(s["debate_type"]), "source_url": s["source_url"], "source": s["source"],
         "words": s["word_count"], "turns": s["turn_count"], "interruptions": s["interruption_count"],
         "language": s["language"], "summary": s["summary"],
         "turn_list": turn_list,

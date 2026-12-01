@@ -5,6 +5,7 @@ import Button from "../../components/Button.jsx";
 import CopyButton from "../../components/CopyButton.jsx";
 import { accessedToday } from "../../components/HeadActions.jsx";
 import Popover from "../../components/Popover.jsx";
+import Uncorrected, { isUncorrected, originalLabel, UNCORRECTED_NOTE } from "../../components/Uncorrected.jsx";
 import { tidyTitle } from "../../assets/js/titles.js";
 import { SITE_URL } from "../../assets/js/site.js";
 import "./DebateHead.css";
@@ -110,8 +111,12 @@ export default function DebateHead({ debate }) {
               {titleOpen ? "Show less of the title" : "Show full title"}
             </button>
           )}
-          <p className="debate-head__date">{formatDateWithWeekday(debate.date)}</p>
+          <p className="debate-head__date">
+            {formatDateWithWeekday(debate.date)} <Uncorrected item={debate} />
+          </p>
         </div>
+
+        {isUncorrected(debate) && <p className="debate-head__laid meta">{UNCORRECTED_NOTE}</p>}
 
         {debate.laid && (
           <p className="debate-head__laid meta">
@@ -160,7 +165,7 @@ export default function DebateHead({ debate }) {
           </div>
           {debate.source_url && (
             <Button variant="text" href={debate.source_url}>
-              Read the original on sansad.in
+              {originalLabel(debate)}
             </Button>
           )}
         </div>

@@ -118,7 +118,8 @@ def same_day_debates(conn, d):
         return []
     rows = conn.execute(text("""
         SELECT x.id, x.title, x.debate_type, x.dbslno, (SELECT count(*) FROM speeches s WHERE s.debate_id = x.id) AS n
-        FROM debates x WHERE x.debate_date = :dt AND x.loksabha = :t AND x.id <> :i ORDER BY x.dbslno, x.id"""),
+        FROM debates x WHERE x.debate_date = :dt AND x.loksabha = :t AND x.id <> :i
+        ORDER BY x.dbslno, x.section_no, x.id"""),
         {"dt": d["debate_date"], "t": d["loksabha"], "i": d["id"]}).mappings().all()
     return [{"id": r["id"], "title": tidy_title(re.sub(r"\s+", " ", r["title"] or "").strip()),
              "kind": speech_kind(r["debate_type"]), "kind_label": KIND_LABELS[speech_kind(r["debate_type"])],
@@ -126,7 +127,7 @@ def same_day_debates(conn, d):
 
 
 def debate_page(conn, debate_id, args=None):
-    d = conn.execute(text("SELECT id, loksabha, session, dbslno, debate_date, title, debate_type, source_url, "
+    d = conn.execute(text("SELECT id, loksabha, session, dbslno, debate_date, title, debate_type, source_url, source, "
                           "mp_list_raw, member_names FROM debates WHERE id = :d"), {"d": debate_id}).mappings().first()
     if d is None:
         return None
@@ -227,6 +228,7 @@ def debate_page(conn, debate_id, args=None):
         "id": d["id"], "laid": laid, "term": d["loksabha"], "session": d["session"], "dbslno": d["dbslno"],
         "date": d["debate_date"].isoformat() if d["debate_date"] else None,
         "title": tidy_title(title), "type": tidy_type(d["debate_type"]), "source_url": d["source_url"],
+        "source": d["source"],
         "kind": speech_kind(d["debate_type"]), "kind_label": KIND_LABELS[speech_kind(d["debate_type"])],
         "session_label": (session_labels(conn).get((d["loksabha"], d["session"])) or {}).get("label"),
         "official": official, "official_count": len(official), "n_names": len(d["member_names"] or []),

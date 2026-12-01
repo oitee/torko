@@ -8,6 +8,7 @@ import {
 } from "../assets/js/format.js";
 import SpeakerLine from "./SpeakerLine.jsx";
 import ChipRow from "./ChipRow.jsx";
+import Uncorrected from "./Uncorrected.jsx";
 import "./SpeechRow.css";
 
 // The SpeechRow component displays a single speech in a list.
@@ -50,6 +51,7 @@ export default function SpeechRow({ speech }) {
       <div className="speech-row__when">
         {date && <span className="speech-row__date">{formatDateISO(date)}</span>}
         {kind_label && <span className="speech-row__kind">{kind_label}</span>}
+        <Uncorrected item={speech} />
       </div>
 
       <div className="speech-row__body">

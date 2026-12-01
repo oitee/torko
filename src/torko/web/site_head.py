@@ -3,6 +3,9 @@
 Link previews and search engines do not run JavaScript. They read only the first HTML file.
 Without this step, every page has the same title "Torko" and the same description.
 Example: /speech/178379 gets the title "Mahua Moitra · 17 Dec 2025 · Torko" and its TLDR as the description.
+
+A speech or a debate of the uncorrected text of sansad.in also gets <meta name="robots" content="noindex">. Its address
+goes away when the corrected text replaces it, so search engines must not keep it.
 """
 import html
 import re
@@ -38,7 +41,7 @@ def speech_head(conn, speech_id):
     The description is the TLDR. A speech with no TLDR gets the title of its debate.
     """
     row = conn.execute(text("""
-        SELECT pe.name AS member, d.debate_date, d.title, se.summary
+        SELECT pe.name AS member, d.debate_date, d.title, d.source, se.summary
         FROM speeches s JOIN debates d ON d.id = s.debate_id
         LEFT JOIN persons pe ON pe.id = s.person_id
         LEFT JOIN speech_summaries se ON se.speech_id = s.id
@@ -46,7 +49,13 @@ def speech_head(conn, speech_id):
     if row is None:
         return None
     description = row["summary"] or (f"A speech in the Lok Sabha debate: {plain(row['title'])}" if row["title"] else "")
-    return {"title": speech_title(row["member"], row["debate_date"]), "description": shorten(description)}
+    return {"title": speech_title(row["member"], row["debate_date"]), "description": shorten(description),
+            "noindex": row["source"] == "uncorrected"}
+
+
+def debate_is_provisional(conn, debate_id):
+    """True when the debate comes from the uncorrected text. False when it is an HTML debate or does not exist."""
+    return conn.execute(text("SELECT source = 'uncorrected' FROM debates WHERE id = :i"), {"i": debate_id}).scalar() is True
 
 
 def _set_meta(page, attr, key, value):
@@ -55,9 +64,19 @@ def _set_meta(page, attr, key, value):
     return pattern.sub(lambda m: m.group(1) + html.escape(value, quote=True) + m.group(2), page, count=1)
 
 
+NOINDEX = '<meta name="robots" content="noindex">'
+
+
 def render(page, head):
-    """Write the title and the description of head into the HTML page. Values are escaped for HTML."""
-    title, description = head["title"], head["description"]
+    """Write the title, the description, and the noindex mark of head into the HTML page. Values are escaped for HTML.
+
+    A head with no title keeps the title of the page.
+    """
+    title, description = head.get("title"), head.get("description")
+    if head.get("noindex") and NOINDEX not in page:
+        page = page.replace("</head>", f"  {NOINDEX}\n</head>", 1)
+    if not title:
+        return page
     page = re.sub(r"<title>[^<]*</title>", lambda m: f"<title>{html.escape(title)}</title>", page, count=1)
     page = _set_meta(page, "property", "og:title", title)
     if description:

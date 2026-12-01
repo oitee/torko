@@ -5,6 +5,7 @@ import { formatDateLong, formatNumber, memberCount, SPEAKER_NOT_IDENTIFIED, term
 import Breadcrumb from "../components/Breadcrumb.jsx";
 import PageLayout from "../components/PageLayout.jsx";
 import PartyLink from "../components/PartyLink.jsx";
+import Uncorrected from "../components/Uncorrected.jsx";
 import { ErrorState, Loading } from "../components/States.jsx";
 import NotFound from "./not_found.jsx";
 import "./bill.css";
@@ -112,7 +113,7 @@ function Quote({ q, heading }) {
       <q className="bill-quote__text">{q.quote}</q>
       <span className="bill-meta">
         {q.member_id ? <Link to={`/member/${q.member_id}`}>{q.member}</Link> : "A member who is not identified"}
-        {q.party ? ` · ${q.party}` : ""} · <Link to={`/speech/${q.speech_id}`}>Read the speech</Link>
+        {q.party ? ` · ${q.party}` : ""} · <Link to={`/speech/${q.speech_id}`}>Read the speech</Link> <Uncorrected item={q} />
       </span>
     </li>
   );
@@ -297,6 +298,11 @@ export default function Bill() {
         <div><div className="bill-num">{formatNumber(bill.days)}</div><div className="bill-meta">{bill.days === 1 ? "day of debate" : "days of debate"}</div></div>
       </div>
       <p className="bill-meta">{[bill.terms.map(termLong).join(", "), dateRange(bill.first_date, bill.last_date)].filter(Boolean).join(" · ")}</p>
+      {bill.uncorrected_speeches > 0 && (
+        <p className="bill-meta">
+          <Uncorrected item={{ source: "uncorrected" }} /> {formatNumber(bill.uncorrected_speeches)} of the {bill.speeches === 1 ? "speech" : "speeches"} {bill.uncorrected_speeches === 1 ? "is" : "are"} from the uncorrected text of sansad.in. The counts include {bill.uncorrected_speeches === 1 ? "it" : "them"}.
+        </p>
+      )}
     </div>
   );
 
@@ -324,7 +330,7 @@ export default function Bill() {
           <Section title="The debates">
             <ul className="bill-debates">
               {bill.debates.map((d) => (
-                <li key={d.id}><Link to={`/debate/${d.id}`}>{d.title}</Link> <span className="bill-meta">· {d.date && formatDateLong(d.date)}</span></li>
+                <li key={d.id}><Link to={`/debate/${d.id}`}>{d.title}</Link> <span className="bill-meta">· {d.date && formatDateLong(d.date)}</span> <Uncorrected item={d} /></li>
               ))}
             </ul>
           </Section>

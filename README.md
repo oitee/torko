@@ -34,6 +34,7 @@ A closer look shows four problems.
 - **Tags.** Each speech of 99 or more words has a one-sentence summary and its own subject tags. A tag page shows when parliament discussed the subject, which parties and members spoke about it, and the more specific subjects under it.
 - **Places.** Each district and each Lok Sabha constituency has a page. The page shows when members spoke about the place, and who spoke.
 - **Sources.** Each speech links to its official source page on sansad.in.
+- **New sittings the next day (behind a setting).** sansad.in publishes the HTML debate pages one to three months after a sitting. It publishes the uncorrected text as PDF files the day after the sitting. With `TORKO_DAILY_SOURCE=pdf` in `.env`, the daily job reads these PDF files into provisional debates: the Full Day PDF, or the hourly PDFs when no Full Day PDF exists yet. A day whose files change is read again, and the new version replaces the old one. A provisional debate, speech or quote shows the sign "Uncorrected", and its source link goes to the PDF. While `TORKO_PDF_REVIEW=on`, each sitting waits for a manual review before the site shows it. The HTML of such a day is held back until a later step replaces the provisional debates. The default is `html`: the job reads no PDF.
 
 The site has eight pages: Home, Tag, Member, Speech, Debate, Place, Search, and Method. The Method page explains how Torko works and what it gets wrong.
 
@@ -140,7 +141,8 @@ The numbers are approximate. A daily job adds new debates, so each count increas
 1. Torko finds no speaker name for about 67,000 turns. The site marks these turns as unattributed.
 2. The party shown for a speech is the member's party on the date of the debate. It comes from the Wikipedia list of members of each term, from sansad.in, and from a manual review. A change of party inside a term shows from its date only when it is a formal event, such as a by-election, a recognised split, or an expulsion. Changes that no source records are not shown. See [`data/party_history`](data/party_history/README.md).
 3. Most people who speak with no Lok Sabha seat in a term, such as ministers from the Rajya Sabha, have no party in that term. So a filter on one party does not show their speeches. An exception remains: 56 older (person, term) pairs still show the party of the person's last Lok Sabha term.
-4. Torko does not read about 13.6% of the source text. The loss is 32.5% in the 13th Lok Sabha and about 3% in recent terms. Charts over time will therefore show too little activity in the early years.
+4. A provisional debate from the uncorrected PDF is not the final record. Its text is uncorrected, and Torko finds the speaker from the printed label only, so more words have no person. On 30 November and 1 December 2026, 13% and 15% of the words of the provisional debates had no person, against 10% of the words of all HTML debates. Both counts include the turns of the chair. Question Hour is not written. A PDF section is not the same unit as an HTML debate: one bill debate can be in two or three sections.
+5. Torko does not read about 13.6% of the source text. The loss is 32.5% in the 13th Lok Sabha and about 3% in recent terms. Charts over time will therefore show too little activity in the early years.
 
    <details>
    <summary>Why?</summary>

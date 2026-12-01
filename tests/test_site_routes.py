@@ -15,7 +15,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(server.site_exists, "exists", lambda conn, rule, kw: "99999999" not in str(kw.values()))
     monkeypatch.setattr(server.pages_api, "get_engine", lambda: FakeEngine())
     monkeypatch.setattr(server.site_head, "speech_head",
-                        lambda conn, i: None if i == 99999999 else {"title": "A · 1 Jan 2020 · Torko", "description": "D"})
+                        lambda conn, i: None if i == 99999999 else {"title": "A · 1 Jan 2020 · Torko", "description": "D",
+                                                                    "noindex": i == 777})
+    monkeypatch.setattr(server.site_head, "debate_is_provisional", lambda conn, i: i == 777)
     return server.app.test_client()
 
 
@@ -100,3 +102,17 @@ def test_each_site_icon_is_sent_from_the_root(client, name):
     assert resp.status_code == 200
     assert resp.get_data() == b"icon"
     assert "max-age=86400" in resp.headers["Cache-Control"]
+
+
+@pytest.mark.parametrize("path", ["/debate/777", "/speech/777"])
+def test_a_page_of_the_uncorrected_text_tells_search_engines_not_to_keep_it(client, path, tmp_path):
+    (tmp_path / "index.html").write_text("<!doctype html><html><head><title>Torko</title></head><div id=root></div></html>")
+    resp = client.get(path)
+    assert resp.status_code == 200
+    assert '<meta name="robots" content="noindex">' in resp.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("path", ["/debate/683", "/speech/683"])
+def test_a_page_of_the_corrected_text_has_no_noindex(client, path, tmp_path):
+    (tmp_path / "index.html").write_text("<!doctype html><html><head><title>Torko</title></head><div id=root></div></html>")
+    assert "noindex" not in client.get(path).get_data(as_text=True)
