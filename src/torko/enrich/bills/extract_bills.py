@@ -56,19 +56,22 @@ def prompt_versions(folder: Path) -> dict[str, Path]:
     return dict(sorted(found.items(), key=lambda kv: int(kv[0][1:])))
 
 
-def all_debates(conn, term: int | None, ids: list[int] | None = None) -> list[tuple[int, int, int]]:
-    """Every bill debate that has at least one turn, in date order. ids: only these debates (an empty list gives none)."""
+def all_debates(conn, term: int | None, ids: list[int] | None = None) -> list[tuple[int, int]]:
+    """(term, debate id) of every bill debate that has at least one turn, in date order.
+
+    ids: only these debates (an empty list gives none).
+    """
     rows = conn.execute(text("""
-        SELECT d.loksabha, d.session, d.dbslno FROM debates d
+        SELECT d.loksabha, d.id FROM debates d
         WHERE d.debate_type = ANY(:types) AND (CAST(:term AS int) IS NULL OR d.loksabha = :term)
           AND (CAST(:ids AS bigint[]) IS NULL OR d.id = ANY(CAST(:ids AS bigint[])))
           AND EXISTS (SELECT 1 FROM turns t WHERE t.debate_id = d.id)
-        ORDER BY d.debate_date, d.loksabha, d.session, d.dbslno
+        ORDER BY d.debate_date, d.loksabha, d.session, d.dbslno, d.id
     """), {"types": list(be.BILL_TYPES), "term": term, "ids": ids}).all()
     return [tuple(r) for r in rows]
 
 
-def spread_sample(debates: list[tuple[int, int, int]], n: int, seed: int) -> list[tuple[int, int, int]]:
+def spread_sample(debates: list[tuple[int, int]], n: int, seed: int) -> list[tuple[int, int]]:
     """n random debates, spread as evenly as possible over the terms. The same seed gives the same sample."""
     rng = random.Random(seed)
     by_term: dict[int, list] = {}
@@ -84,8 +87,9 @@ def spread_sample(debates: list[tuple[int, int, int]], n: int, seed: int) -> lis
     return sorted(chosen)
 
 
-def done_debates(conn) -> set[tuple[int, int, int]]:
-    return {tuple(r) for r in conn.execute(text("SELECT loksabha, session, dbslno FROM bill_extractions")).all()}
+def done_debates(conn) -> set[int]:
+    """The ids of the debates that have a stored extraction."""
+    return set(conn.execute(text("SELECT debate_id FROM bill_extractions")).scalars())
 
 
 def estimate(inputs: list[dict]) -> dict:
@@ -94,7 +98,7 @@ def estimate(inputs: list[dict]) -> dict:
 
 
 def name(d: dict) -> str:
-    return f"LS{d['loksabha']}-{d['session']}-{d['dbslno']}"
+    return be.debate_name(d)
 
 
 def review_markdown(records: list[dict], header: dict) -> str:
@@ -170,10 +174,10 @@ def main() -> None:
         debates = all_debates(conn, args.term, job_status.pending_debates(conn, "bills") if args.pending else None)
         selected = spread_sample(debates, args.sample, args.seed) if args.sample else debates
         done = done_debates(conn)
-        todo = [debate for debate in selected if args.force or args.no_store or debate not in done]
-        inputs = [be.build_input(conn, debate) for debate in todo]
+        todo = [debate for debate in selected if args.force or args.no_store or debate[1] not in done]
+        inputs = [be.build_input(conn, debate_id) for _, debate_id in todo]
     est = estimate(inputs)
-    print(f"{len(selected)} debates selected of {len(debates)}. Already done: {len(set(selected) & done)}"
+    print(f"{len(selected)} debates selected of {len(debates)}. Already done: {len({d for _, d in selected} & done)}"
           f"{', asked again (--force)' if args.force else ', asked again, not stored' if args.no_store else ', skipped'}. "
           f"To ask: {len(inputs)}.", flush=True)
     print(f"Prompt {version}. Estimate: about {est['input']:,} input tokens and {est['output']:,} output tokens "
@@ -206,7 +210,8 @@ def main() -> None:
             print(f"  {name(debate)}: {len(bills)} bills, {kept} kept. {'; '.join(warnings)}", flush=True)
             records.append({"debate": debate, "answer": answer, "bills": bills, "warnings": warnings})
 
-    records.sort(key=lambda record: (record["debate"]["loksabha"], record["debate"]["session"], record["debate"]["dbslno"]))
+    records.sort(key=lambda record: (record["debate"]["loksabha"], record["debate"]["session"],
+                                     record["debate"]["dbslno"] or 0, record["debate"]["debate_id"]))
     RESULTS.mkdir(parents=True, exist_ok=True)
     today = date.today().isoformat()
     review = free_path(f"review_{today}" + (f"_{args.model}_not_stored" if args.no_store else ""), ".md")

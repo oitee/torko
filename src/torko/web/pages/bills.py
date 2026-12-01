@@ -65,7 +65,7 @@ def load(conn):
         FROM bills b
         JOIN bills x ON COALESCE(x.merged_into, x.id) = b.id
         JOIN debate_bills db ON db.bill_id = x.id AND db.kept
-        JOIN debates d ON (d.loksabha, d.session, d.dbslno) = (db.loksabha, db.session, db.dbslno)
+        JOIN debates d ON d.id = db.debate_id
         WHERE b.merged_into IS NULL GROUP BY b.id""")).mappings().all()
     stats = bill_rows(conn.execute(text("""
         SELECT ss.bill_id, ss.speech_id, s.person_id, ss.stance

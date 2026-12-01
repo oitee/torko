@@ -202,8 +202,7 @@ def debate_page(conn, debate_id, args=None):
     bills = [{"id": r["id"], "name": r["name"], "year": r["year"]} for r in conn.execute(text("""
         SELECT DISTINCT k.id, k.name, k.year FROM debate_bills db JOIN bills x ON x.id = db.bill_id
         JOIN bills k ON k.id = COALESCE(x.merged_into, x.id)
-        WHERE db.kept AND (db.loksabha, db.session, db.dbslno) = (:t, :s, :n) ORDER BY k.year, k.name"""),
-        {"t": d["loksabha"], "s": d["session"], "n": d["dbslno"]}).mappings()]
+        WHERE db.kept AND db.debate_id = :d ORDER BY k.year, k.name"""), {"d": d["id"]}).mappings()]
 
     seen = set(people)
     silent = silent_members(conn, official, seen, d["loksabha"], d["debate_date"])

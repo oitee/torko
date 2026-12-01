@@ -104,7 +104,7 @@ def kept_bills(conn) -> dict[int, dict]:
                count(DISTINCT d.id) AS n_debates
         FROM bills b
         JOIN debate_bills d ON d.bill_id = b.id AND d.kept
-        JOIN debates g ON g.loksabha = d.loksabha AND g.session = d.session AND g.dbslno = d.dbslno
+        JOIN debates g ON g.id = d.debate_id
         GROUP BY b.id
     """)).mappings().all()
     return {r["id"]: dict(r) for r in rows}
@@ -313,9 +313,9 @@ def bill_summaries(conn) -> dict[int, list[str]]:
     """The distinct summaries of each kept bill, with the summaries of the bills merged into it."""
     rows = conn.execute(text("""
         SELECT coalesce(b.merged_into, b.id) AS kept_id, d.summary
-        FROM debate_bills d JOIN bills b ON b.id = d.bill_id
+        FROM debate_bills d JOIN bills b ON b.id = d.bill_id JOIN debates g ON g.id = d.debate_id
         WHERE d.kept AND d.summary IS NOT NULL
-        ORDER BY d.loksabha, d.session, d.dbslno
+        ORDER BY g.loksabha, g.session, g.dbslno, g.id
     """)).all()
     out: dict[int, list[str]] = {}
     for kept_id, summary in rows:

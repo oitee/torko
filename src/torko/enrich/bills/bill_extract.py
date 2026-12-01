@@ -59,12 +59,12 @@ SCHEMA = {
 
 # ---------------------------------------------------------------- the input
 
-def fetch_debate(conn, loksabha: int, session: int, dbslno: int) -> dict | None:
+def fetch_debate(conn, debate_id: int) -> dict | None:
     """Returns the debate with its turns in order, or None when the debate is not in the database."""
     row = conn.execute(text("""
         SELECT id, loksabha, session, dbslno, title, debate_type, debate_date, source_url
-        FROM debates WHERE loksabha = :ls AND session = :s AND dbslno = :d
-    """), {"ls": loksabha, "s": session, "d": dbslno}).mappings().first()
+        FROM debates WHERE id = :id
+    """), {"id": debate_id}).mappings().first()
     if row is None:
         return None
     turns = conn.execute(text("""
@@ -72,7 +72,7 @@ def fetch_debate(conn, loksabha: int, session: int, dbslno: int) -> dict | None:
         FROM turns t LEFT JOIN persons p ON p.id = t.person_id
         WHERE t.debate_id = :id ORDER BY t.seq
     """), {"id": row["id"]}).mappings().all()
-    debate = {k: row[k] for k in ("loksabha", "session", "dbslno", "title", "debate_type", "source_url")}
+    debate = {k: row[k] for k in ("id", "loksabha", "session", "dbslno", "title", "debate_type", "source_url")}
     debate["debate_date"] = row["debate_date"].isoformat() if row["debate_date"] else None
     debate["turns"] = [dict(t) for t in turns]
     return debate
@@ -144,15 +144,21 @@ def input_text(debate: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def build_input(conn, debate: tuple[int, int, int]) -> dict | None:
-    """Returns the debate key, its input text, and the hash of the text. None when the debate is not found."""
-    found = fetch_debate(conn, *debate)
+def build_input(conn, debate_id: int) -> dict | None:
+    """Returns the debate id, its input text, and the hash of the text. None when the debate is not found."""
+    found = fetch_debate(conn, debate_id)
     if found is None:
         return None
     body = input_text(found)
-    return {"loksabha": found["loksabha"], "session": found["session"], "dbslno": found["dbslno"],
+    return {"debate_id": found["id"], "loksabha": found["loksabha"], "session": found["session"], "dbslno": found["dbslno"],
             "title": one_line(found["title"]), "debate_date": found["debate_date"],
             "source_url": found["source_url"], "input": body, "input_sha256": sha256(body)}
+
+
+def debate_name(debate: dict) -> str:
+    """A short name of a debate for logs and reviews: LS18-7-5667, or LS18-7-id123 for a debate with no dbslno."""
+    number = debate["dbslno"] if debate.get("dbslno") is not None else f"id{debate['debate_id']}"
+    return f"LS{debate['loksabha']}-{debate['session']}-{number}"
 
 
 def sha256(value: str) -> str:
@@ -319,19 +325,17 @@ def check_and_store(conn, debate: dict, answer: dict, model: str, prompt_version
 
     A debate that has a row is replaced only when replace is true. Otherwise the call raises ValueError.
     """
-    key = {"ls": debate["loksabha"], "s": debate["session"], "d": debate["dbslno"]}
-    old = conn.execute(text("""
-        SELECT id FROM bill_extractions WHERE loksabha = :ls AND session = :s AND dbslno = :d
-    """), key).scalar()
+    key = {"did": debate["debate_id"]}
+    old = conn.execute(text("SELECT id FROM bill_extractions WHERE debate_id = :did"), key).scalar()
     if old is not None:
         if not replace:
-            raise ValueError(f"LS{debate['loksabha']}-{debate['session']}-{debate['dbslno']} has an extraction")
+            raise ValueError(f"{debate_name(debate)} has an extraction")
         conn.execute(text("DELETE FROM bill_extractions WHERE id = :id"), {"id": old})
     bills, warnings = check_answer(answer, debate["input"])
     ext = conn.execute(text("""
-        INSERT INTO bill_extractions (loksabha, session, dbslno, model_id, prompt_version, input_sha256,
+        INSERT INTO bill_extractions (debate_id, model_id, prompt_version, input_sha256,
                                       raw, warnings, tokens)
-        VALUES (:ls, :s, :d, :m, :v, :h, CAST(:raw AS jsonb), :w, CAST(:t AS jsonb))
+        VALUES (:did, :m, :v, :h, CAST(:raw AS jsonb), :w, CAST(:t AS jsonb))
         RETURNING id
     """), {**key, "m": model_id(conn, model), "v": prompt_version, "h": debate["input_sha256"],
            "raw": json.dumps(answer, ensure_ascii=False), "w": warnings,
@@ -342,9 +346,9 @@ def check_and_store(conn, debate: dict, answer: dict, model: str, prompt_version
             for pos, bill in enumerate(bills, 1)]
     if rows:
         conn.execute(text("""
-            INSERT INTO debate_bills (extraction_id, loksabha, session, dbslno, position, bill_id, printed, quote,
+            INSERT INTO debate_bills (extraction_id, debate_id, position, bill_id, printed, quote,
                                       extracted_role, summary, checks_failed, name_found, kept)
-            VALUES (:e, :ls, :s, :d, :pos, :bid, :printed, :quote, :role, :summary, :failed, :found, :kept)
+            VALUES (:e, :did, :pos, :bid, :printed, :quote, :role, :summary, :failed, :found, :kept)
         """), rows)
     return bills, warnings
 
@@ -357,15 +361,14 @@ def recheck_stored(conn) -> dict[str, int]:
     After the run, a bills row that no debate_bills row uses any more is deleted.
     """
     rows = conn.execute(text("""
-        SELECT e.loksabha, e.session, e.dbslno, m.name AS model, e.prompt_version, e.input_sha256,
-               e.raw, e.tokens
-        FROM bill_extractions e JOIN models m ON m.id = e.model_id
-        ORDER BY e.loksabha, e.session, e.dbslno
+        SELECT e.debate_id, m.name AS model, e.prompt_version, e.input_sha256, e.raw, e.tokens
+        FROM bill_extractions e JOIN models m ON m.id = e.model_id JOIN debates g ON g.id = e.debate_id
+        ORDER BY g.loksabha, g.session, g.dbslno, g.id
     """)).mappings().all()
     counts = {"rechecked": 0, "skipped_input_changed": 0,
               "kept_before": conn.execute(text("SELECT count(*) FROM debate_bills WHERE kept")).scalar()}
     for row in rows:
-        debate = build_input(conn, (row["loksabha"], row["session"], row["dbslno"]))
+        debate = build_input(conn, row["debate_id"])
         if debate is None or debate["input_sha256"] != row["input_sha256"]:
             counts["skipped_input_changed"] += 1
             continue

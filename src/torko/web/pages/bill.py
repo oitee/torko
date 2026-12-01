@@ -150,9 +150,9 @@ def load_debates(conn, kept):
     return conn.execute(text("""
         SELECT DISTINCT d.id, d.loksabha, d.session, d.dbslno, d.debate_date, d.title, d.source_url
         FROM debate_bills db JOIN bills x ON x.id = db.bill_id
-        JOIN debates d ON (d.loksabha, d.session, d.dbslno) = (db.loksabha, db.session, db.dbslno)
+        JOIN debates d ON d.id = db.debate_id
         WHERE db.kept AND COALESCE(x.merged_into, x.id) = :b
-        ORDER BY d.debate_date, d.dbslno"""), {"b": kept}).mappings().all()
+        ORDER BY d.debate_date, d.dbslno, d.id"""), {"b": kept}).mappings().all()
 
 
 def load_stance_rows(conn, kept):
@@ -182,7 +182,7 @@ def load_together(conn, kept, debate_ids):
         SELECT DISTINCT k.id, k.name, k.year
         FROM debate_bills db JOIN bills x ON x.id = db.bill_id
         JOIN bills k ON k.id = COALESCE(x.merged_into, x.id)
-        JOIN debates d ON (d.loksabha, d.session, d.dbslno) = (db.loksabha, db.session, db.dbslno)
+        JOIN debates d ON d.id = db.debate_id
         WHERE db.kept AND d.id = ANY(:ids) AND k.id <> :b ORDER BY k.year, k.name"""),
         {"ids": debate_ids, "b": kept}).mappings().all()
 

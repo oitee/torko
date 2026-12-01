@@ -75,15 +75,15 @@ def pick_stance(stance_p: dict[str, float], limit: float = STANCE_P) -> str:
 PAIRS_SQL = """
     SELECT DISTINCT s.id AS speech_id, COALESCE(b.merged_into, b.id) AS bill_id, s.word_count
     FROM debate_bills db JOIN bills b ON b.id = db.bill_id
-    JOIN debates d ON (d.loksabha, d.session, d.dbslno) = (db.loksabha, db.session, db.dbslno)
-    JOIN speeches s ON s.debate_id = d.id
+    JOIN speeches s ON s.debate_id = db.debate_id
     WHERE db.kept"""
 
 
 def load_pair(conn, speech_id: int, bill_id: int) -> dict:
     """bill_id is the kept bill after the merge of spellings."""
     speech = conn.execute(text("""
-        SELECT s.id, s.word_count, p.name AS member, d.title, d.debate_date, d.loksabha, d.session, d.dbslno,
+        SELECT s.id, s.word_count, p.name AS member, d.id AS debate_id, d.title, d.debate_date, d.loksabha, d.session,
+               d.dbslno,
                COALESCE((SELECT string_agg(t.text, E'\n' ORDER BY t.seq) FROM turns t WHERE t.speech_id = s.id), '')
                    AS body,
                (SELECT x.summary FROM speech_extractions x WHERE x.speech_id = s.id) AS speech_summary
@@ -92,16 +92,14 @@ def load_pair(conn, speech_id: int, bill_id: int) -> dict:
     bills = conn.execute(text("""
         SELECT DISTINCT b2.id, b2.name, b2.year, b2.summary
         FROM debate_bills db JOIN bills b ON b.id = db.bill_id JOIN bills b2 ON b2.id = COALESCE(b.merged_into, b.id)
-        WHERE db.kept AND (db.loksabha, db.session, db.dbslno) = (:ls, :se, :no)"""),
-        {"ls": speech["loksabha"], "se": speech["session"], "no": speech["dbslno"]}).mappings().all()
+        WHERE db.kept AND db.debate_id = :d"""), {"d": speech["debate_id"]}).mappings().all()
     mine = [bill for bill in bills if bill["id"] == bill_id]
     if not mine:
         raise ValueError(f"bill {bill_id} is not a kept bill of the debate of speech {speech_id}")
     bill = mine[0]
     return {"speech_id": speech_id, "bill_id": bill_id, "member": speech["member"],
             "title": " ".join((speech["title"] or "(no title)").split()), "debate_date": speech["debate_date"],
-            "debate": f"LS{speech['loksabha']}-{speech['session']}-{speech['dbslno']}",
-            "loksabha": speech["loksabha"], "session": speech["session"], "dbslno": speech["dbslno"],
+            "debate": f"LS{speech['loksabha']}-{speech['session']}-{speech['dbslno'] or 'id' + str(speech['debate_id'])}",
             "words": speech["word_count"],
             "bill": bill_label(bill["name"], bill["year"]), "bill_summary": bill["summary"],
             "other_bills": sorted(bill_label(other["name"], other["year"]) for other in bills if other["id"] != bill_id),

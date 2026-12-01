@@ -78,18 +78,18 @@ def keep(checks_failed: list[str], p: list[float] | None, keep_p: float = KEEP_P
     return not checks_failed and p is not None and p[0] >= keep_p
 
 
-def scope_rows(conn, keys: list[tuple[int, int, int]] | None, force: bool) -> dict[tuple, list[dict]]:
-    """The names to judge, grouped by debate. Only the names that passed the script checks."""
+def scope_rows(conn, keys: list[int] | None, force: bool) -> dict[int, list[dict]]:
+    """The names to judge, grouped by debate id. Only the names that passed the script checks."""
     rows = conn.execute(text("""
-        SELECT d.id, d.loksabha, d.session, d.dbslno, d.printed, d.extracted_role, d.judged_by, d.bill_id
-        FROM debate_bills d
+        SELECT d.id, d.debate_id, d.printed, d.extracted_role, d.judged_by, d.bill_id
+        FROM debate_bills d JOIN debates g ON g.id = d.debate_id
         WHERE d.checks_failed = '{}'
-        ORDER BY d.loksabha, d.session, d.dbslno, d.position
+        ORDER BY g.loksabha, g.session, g.dbslno, g.id, d.position
     """)).mappings().all()
     wanted = set(keys) if keys is not None else None
-    out: dict[tuple, list[dict]] = {}
+    out: dict[int, list[dict]] = {}
     for r in rows:
-        key = (r["loksabha"], r["session"], r["dbslno"])
+        key = r["debate_id"]
         if wanted is not None and key not in wanted:
             continue
         if not force and r["judged_by"] == judged_by():
@@ -98,9 +98,8 @@ def scope_rows(conn, keys: list[tuple[int, int, int]] | None, force: bool) -> di
     return out
 
 
-def all_judged_keys(conn) -> list[tuple[int, int, int]]:
-    rows = conn.execute(text("SELECT DISTINCT loksabha, session, dbslno FROM debate_bills WHERE checks_failed = '{}'")).all()
-    return sorted(tuple(r) for r in rows)
+def all_judged_keys(conn) -> list[int]:
+    return sorted(conn.execute(text("SELECT DISTINCT debate_id FROM debate_bills WHERE checks_failed = '{}'")).scalars())
 
 
 def store(conn, debate: dict, names: list[dict], answers: dict, keep_p: float) -> tuple[int, list[str]]:
@@ -174,7 +173,19 @@ def parse_only(value: str) -> list[tuple[int, int, int]]:
     return [tuple(int(x) for x in part.strip().split("-")) for part in value.split(",")]
 
 
-def judge_debate(conn_factory, key: tuple, names: list[dict], api: str) -> tuple[dict, dict]:
+def only_ids(conn, keys: list[tuple[int, int, int]]) -> list[int]:
+    """The debate ids of (term, session, dbslno) keys. A key with no debate stops the run."""
+    ids = []
+    for key in keys:
+        found = conn.execute(text("SELECT id FROM debates WHERE (loksabha, session, dbslno) = (:t, :s, :n)"),
+                             {"t": key[0], "s": key[1], "n": key[2]}).scalar()
+        if found is None:
+            raise SystemExit(f"no debate {key[0]}-{key[1]}-{key[2]}")
+        ids.append(found)
+    return ids
+
+
+def judge_debate(conn_factory, key: int, names: list[dict], api: str) -> tuple[dict, dict]:
     with conn_factory() as conn:
         debate = be.build_input(conn, key)
     return debate, decide(debate["input"], questions_for(names), api)
@@ -210,14 +221,12 @@ def main() -> None:
     with engine.connect() as conn:
         keys = None
         if args.only:
-            keys = parse_only(args.only)
+            keys = only_ids(conn, parse_only(args.only))
         elif args.sample:
             keys = sorted(random.Random(args.seed).sample(all_judged_keys(conn), args.sample))
         elif args.pending:
             # An empty list selects no debate. It must never fall back to every debate.
-            keys = [tuple(r) for r in conn.execute(text(
-                "SELECT loksabha, session, dbslno FROM debates WHERE id = ANY(:ids)"),
-                {"ids": job_status.pending_debates(conn, "bills")}).all()]
+            keys = list(job_status.pending_debates(conn, "bills"))
         todo = scope_rows(conn, keys, args.force)
         words = sum(len(be.build_input(conn, debate_key)["input"].split()) for debate_key in list(todo)[:50])
     est_words = words * len(todo) / max(1, min(50, len(todo)))
@@ -233,9 +242,10 @@ def main() -> None:
         futures = {pool.submit(judge_debate, engine.connect, debate_key, names, key_): (debate_key, names) for debate_key, names in todo.items()}
         for fut in as_completed(futures):
             debate_key, names = futures[fut]
-            label = f"LS{debate_key[0]}-{debate_key[1]}-{debate_key[2]}"
+            label = f"debate {debate_key}"
             try:
                 debate, data = fut.result()
+                label = be.debate_name(debate)
             except (StateTooLong, DecisionError) as exc:
                 failed += 1
                 print(f"  {label}: failed: {str(exc)[:200]}", flush=True)

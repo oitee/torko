@@ -66,14 +66,14 @@ def expected_level(probs: list[float], levels: list[str]) -> str:
 
 def store(conn, pair: dict, a: dict, limit: float) -> None:
     conn.execute(text("""
-        INSERT INTO speech_stances (speech_id, bill_id, loksabha, session, dbslno, question_version, model,
+        INSERT INTO speech_stances (speech_id, bill_id, question_version, model,
                                     state_source, stance_p, stance, reasons_p, on_bill_p, tokens)
-        VALUES (:sid, :bid, :ls, :se, :no, :v, :m, :src, :sp, :st, :rp, :op, :tok)
+        VALUES (:sid, :bid, :v, :m, :src, :sp, :st, :rp, :op, :tok)
         ON CONFLICT (speech_id, bill_id) DO UPDATE SET question_version = EXCLUDED.question_version,
             model = EXCLUDED.model, state_source = EXCLUDED.state_source, stance_p = EXCLUDED.stance_p,
             stance = EXCLUDED.stance, reasons_p = EXCLUDED.reasons_p, on_bill_p = EXCLUDED.on_bill_p,
             tokens = EXCLUDED.tokens, judged_at = now()"""),
-        {"sid": pair["speech_id"], "bid": pair["bill_id"], "ls": pair["loksabha"], "se": pair["session"], "no": pair["dbslno"],
+        {"sid": pair["speech_id"], "bid": pair["bill_id"],
          "v": st.QUESTIONS_VERSION, "m": MODEL, "src": a["state_source"],
          "sp": [a["stance_p"][s] for s in st.STANCES], "st": st.pick_stance(a["stance_p"], limit),
          "rp": a["reasons_p"], "op": a["on_bill_p"], "tok": a["tokens"]})

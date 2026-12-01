@@ -66,7 +66,7 @@ A bill with a failed check is not kept and gets no row in `bills`. A `mentioned`
 | `bill_extractions` | debate | The model answer before the checks, the model, the prompt version, and the hash of the input text. |
 | `debate_bills` | bill name in the answer of a debate | The printed name, the quote, the role, the summary, the failed checks, and `kept`. |
 
-A debate is named by its natural key (`loksabha`, `session`, `dbslno`), not by `debates.id`, because a rebuild of the debates gives new ids.
+A debate is named by `debate_id` (`db/init/23-debate-id.sql`). A debate from the uncorrected PDF has no `dbslno`, so the natural key cannot name it. A full rebuild of the debates is not allowed, so the ids stay. `bill_extractions` and `debate_bills` go with their debate on a delete. A `bills` row stays.
 
 ## Files
 
