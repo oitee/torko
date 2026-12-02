@@ -19,6 +19,8 @@ The summary of each kept bill (bills.summary), with --summaries:
   The prompt is prompts/bills/merge_summary_v1.md. It uses only the given summaries and adds nothing.
   --join-all joins each bill with no joined summary, and each bill whose summaries changed since the join:
   bills.summary_input_sha256 keeps the hash of the joined text. A failed call keeps the old summary.
+  A bill that lost a debate has no hash (retire.py). It is joined again, or it loses its joined summary when none of its
+  debates has a summary any more.
 
     set -a && source .env && set +a
     python -m torko.enrich.bills.merge_bills --candidates            # print the candidate counts, call no model
@@ -201,18 +203,18 @@ def apply_merges(conn) -> dict[str, int]:
                and terms[row["key_a"]] != terms[row["key_b"]]]
     rows = [row for row in rows if row not in crossed]
     conn.execute(text("UPDATE bills SET merged_into = NULL WHERE merged_into IS NOT NULL"))
-    merged = missing = 0
-    for group in groups([(row["key_a"], row["key_b"]) for row in rows]):
-        if any(key not in ids for key in group):
-            missing += 1
-            continue
+    merged = 0
+    # A pair with a deleted row is left out alone. The other rows of its group still merge.
+    present = [(row["key_a"], row["key_b"]) for row in rows if row["key_a"] in ids and row["key_b"] in ids]
+    missing = len(rows) - len(present)
+    for group in groups(present):
         target = pick_kept(group, debates, ids)
         for key in group - {target}:
             conn.execute(text("UPDATE bills SET merged_into = :t WHERE id = :id"), {"t": ids[target], "id": ids[key]})
             merged += 1
     linked = link_terms(conn)
     return {"merge_rows": len(rows), "skipped_merge_rows_of_two_terms": len(crossed),
-            "bills_merged_into_another": merged, "groups_with_a_missing_key": missing,
+            "bills_merged_into_another": merged, "merge_rows_with_a_missing_key": missing,
             "bills_linked_to_the_next_term": linked}
 
 
@@ -330,6 +332,10 @@ def copy_single_summaries(conn) -> dict[str, int]:
     single = {i: s[0] for i, s in found.items() if len(s) == 1}
     conn.execute(text("UPDATE bills SET summary = NULL, summary_model_id = NULL, summary_input_sha256 = NULL "
                       "WHERE summary_model_id IS NULL"))
+    # A marked bill (retire.py) with no summary left in its debates.
+    conn.execute(text("UPDATE bills SET summary = NULL, summary_model_id = NULL "
+                      "WHERE summary_model_id IS NOT NULL AND summary_input_sha256 IS NULL AND id <> ALL(:found)"),
+                 {"found": list(found)})
     for i, s in single.items():
         conn.execute(text("UPDATE bills SET summary = :s, summary_model_id = NULL, summary_input_sha256 = NULL "
                           "WHERE id = :i"), {"s": s, "i": i})

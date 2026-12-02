@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 
-from torko.enrich.bills import bill_pick as bp, extract_bills, judge_bills, load_bill_list as lbl, pick_bills
-from torko.ingest.pdf import config
+from torko.enrich.bills import bill_pick as bp, extract_bills, judge_bills, load_bill_list as lbl, merge_bills, pick_bills
+from torko.ingest.pdf import config, retire
 
 FROZEN = json.loads((Path(__file__).parent / "data" / "bills" / "pdf_2026-11-30.json").read_text(encoding="utf-8"))
 DATES = ("introduced_on", "passed_ls_on", "passed_rs_on", "assented_on")
@@ -273,3 +273,44 @@ def test_the_row_options_have_the_same_year_and_no_merged_row(conn):
     options = bp.row_options(conn, bill(bill_year=2099), 18)
     assert options[kept] == "Alpha Bill, 2099. Debated on: 2099-01-02"
     assert merged not in options and bp.row_options(conn, bill(bill_year=2098, name="X Bill, 2098"), 18) == {}
+
+
+def test_retire_deletes_a_bill_with_no_debate_left_and_marks_a_bill_that_lost_a_debate(conn):
+    model = conn.execute(text("SELECT id FROM models ORDER BY id LIMIT 1")).scalar()
+    sitting, first = add_debate(conn)
+    _, second = add_debate(conn, section=2, day="2099-01-03")
+    _, third = add_debate(conn, section=3, day="2099-01-04")
+    other = add_bill(conn, "Other Bill", summary="joined", model=model, sha="a" * 64)
+    alone = add_bill(conn, "Alone Bill")
+    shared = add_bill(conn, "Shared Bill", summary="joined", model=model, sha="a" * 64)
+    link(conn, third, other)
+    link(conn, first, alone)
+    conn.execute(text("UPDATE bills SET next_id = :a WHERE id = :b"), {"a": alone, "b": other})
+    conn.execute(text("INSERT INTO bill_arguments (bill_id, side, position, label, prompt_version, input_sha256) "
+                      "VALUES (:b, 'for', 1, 'x', 'v0', repeat('0', 64))"), {"b": alone})
+    link(conn, second, shared, "Summary.")
+    conn.execute(text("UPDATE debates SET sitting_id = :s WHERE id = :d"), {"s": sitting, "d": first})
+    ext = conn.execute(text("SELECT extraction_id FROM debate_bills WHERE debate_id = :d"), {"d": first}).scalar()
+    conn.execute(text("""INSERT INTO debate_bills (extraction_id, debate_id, position, bill_id, printed, quote, name_found, kept)
+                         VALUES (:e, :d, 2, :b, 'x', 'x', true, true)"""), {"e": ext, "d": first, "b": shared})
+    assert retire.retire(conn, [sitting], "replaced")["bills"] == 1
+    left = {r.id: r.summary_input_sha256 for r in conn.execute(text(
+        "SELECT id, summary_input_sha256 FROM bills WHERE id = ANY(:b)"), {"b": [other, alone, shared]})}
+    assert left == {other: "a" * 64, shared: None}
+
+
+def test_a_marked_bill_with_no_summary_left_loses_its_joined_summary(conn):
+    model = conn.execute(text("SELECT id FROM models ORDER BY id LIMIT 1")).scalar()
+    marked = add_bill(conn, "Marked Bill", summary="old", model=model)
+    joined = add_bill(conn, "Joined Bill", summary="joined", model=model, sha="a" * 64)
+    merge_bills.copy_single_summaries(conn)
+    rows = dict(conn.execute(text("SELECT id, summary FROM bills WHERE id = ANY(:b)"), {"b": [marked, joined]}).all())
+    assert rows == {marked: None, joined: "joined"}
+
+
+def test_a_deleted_row_does_not_undo_the_other_merges_of_its_group(conn, monkeypatch):
+    a, b = add_bill(conn, "Merge A"), add_bill(conn, "Merge B")
+    pair = lambda x, y: {"key_a": f"{x}-2099-ls18", "key_b": f"{y}-2099-ls18", "decision": "merge"}
+    monkeypatch.setattr(merge_bills, "read_merges", lambda conn: [pair("Merge A", "Merge B"), pair("Merge B", "Deleted")])
+    merge_bills.apply_merges(conn)
+    assert conn.execute(text("SELECT merged_into FROM bills WHERE id = :b"), {"b": b}).scalar() == a
