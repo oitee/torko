@@ -3,9 +3,9 @@ import "./Uncorrected.css";
 
 // The sign of a debate, a speech or a quote from the uncorrected text of sansad.in.
 // sansad.in publishes the uncorrected text the day after a sitting. The corrected text comes one to three months
-// later, and Torko then replaces the uncorrected text. The API sends source = "uncorrected" for such an item.
+// later. The API sends source = "uncorrected" for such an item.
 export const UNCORRECTED_NOTE =
-  "Uncorrected text. sansad.in publishes it the day after the sitting, as PDF files. The corrected text comes one to three months later, and Torko then replaces this text. The names of some speakers can be missing.";
+  "Uncorrected text. sansad.in publishes it the day after the sitting, as PDF files. The corrected text comes one to three months later. The names of some speakers can be missing.";
 
 export function isUncorrected(item) {
   return Boolean(item) && item.source === "uncorrected";

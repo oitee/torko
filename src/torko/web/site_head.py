@@ -5,7 +5,7 @@ Without this step, every page has the same title "Torko" and the same descriptio
 Example: /speech/178379 gets the title "Mahua Moitra · 17 Dec 2025 · Torko" and its TLDR as the description.
 
 A speech or a debate of the uncorrected text of sansad.in also gets <meta name="robots" content="noindex">. Its address
-goes away when the corrected text replaces it, so search engines must not keep it.
+can go away when the day is read again, so search engines must not keep it.
 """
 import html
 import re

@@ -195,7 +195,7 @@ def provisional_dates(engine) -> set[date]:
     """The dates that have provisional debates from the uncorrected PDF.
 
     The HTML import never takes a debate of such a date, in each mode of the daily job. Two versions of one day must
-    not be on the site. A later step replaces the provisional debates of a day with its HTML debates.
+    not be on the site. The step that replaces the provisional debates of a day with its HTML debates is not built.
     """
     with engine.connect() as conn:
         return set(conn.execute(text(
