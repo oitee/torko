@@ -4,6 +4,7 @@ src/torko/enrich/bills/load_bill_list.py, bill_pick.py, pick_bills.py, and src/t
 no model. The database tests run inside one transaction and roll it back.
 """
 import json
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
@@ -181,12 +182,23 @@ def test_a_row_is_chosen_only_at_the_limit():
 
 
 def test_a_bill_of_two_debates_has_one_row_call(monkeypatch):
-    calls = []
+    calls, open_now = [], []
+
+    class Engine:
+        @contextmanager
+        def connect(self):
+            open_now.append(1)
+            yield None
+            open_now.pop()
+
+    def decide(*a):
+        assert not open_now   # no connection stays open during a call
+        calls.append(1)
+        return {"answers": {"row": {"probabilities": {"7": 0.9, "none": 0.1}}}}
     monkeypatch.setattr(bp, "row_options", lambda *a: {7: "A Bill, 2026"})
-    monkeypatch.setattr(pick_bills.dm, "decide", lambda *a: calls.append(1) or {
-        "answers": {"row": {"probabilities": {"7": 0.9, "none": 0.1}}}})
+    monkeypatch.setattr(pick_bills.dm, "decide", decide)
     found = {}
-    assert [pick_bills.find_row(None, ITEMS[0], 18, "key", found) for _ in range(2)] == [(7, 0.9), (7, 0.9)]
+    assert [pick_bills.find_row(Engine(), ITEMS[0], 18, "key", found) for _ in range(2)] == [(7, 0.9), (7, 0.9)]
     assert len(calls) == 1
 
 

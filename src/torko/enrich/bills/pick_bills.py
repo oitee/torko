@@ -100,11 +100,13 @@ def ask_debate(debate: dict, model: str, system: str, llm_key: str, decision_key
     return {"debate": debate, "answer": answer, "bills": bills, "warnings": warnings, "tokens": tokens}
 
 
-def find_row(conn, item: dict, loksabha: int, key: str, found: dict) -> tuple[int | None, float | None]:
-    """Step 5 for one bill. found keeps the answers of this run, so that one bill of two debates has one call."""
+def find_row(engine, item: dict, loksabha: int, key: str, found: dict) -> tuple[int | None, float | None]:
+    """Step 5 for one bill. found keeps the answers of this run, so that one bill of two debates has one call.
+    The call to the model runs with no open connection."""
     cache = (item["name"], item["bill_year"], loksabha)
     if cache not in found:
-        options = bp.row_options(conn, item, loksabha)
+        with engine.connect() as conn:
+            options = bp.row_options(conn, item, loksabha)
         if options:
             data = dm.decide(bp.row_state(item), bp.row_question(options), key)
             found[cache] = bp.chosen_row(data["answers"]["row"], options)
@@ -208,21 +210,22 @@ def main() -> None:
 
     found: dict = {}
     for r in records:
-        if r.get("error"):
+        if r.get("error") or args.no_store:
             continue
         debate = r["debate"]
+        kept = [b for b in r["bills"] if b["kept"]]
         try:
-            with engine.begin() as conn:
-                for b in r["bills"]:
-                    if b["kept"] and not args.no_store:
-                        b["bill_id"], b["row_p"] = find_row(conn, b["item"], debate["loksabha"], decision_key, found)
-                        if b["bill_id"] is None:
-                            b["bill_id"] = bp.new_row(conn, b["item"], debate["loksabha"])
-                if not args.no_store:
-                    bp.store(conn, debate, r["answer"], r["bills"], r["warnings"], args.model, version, r["tokens"],
-                             JUDGED_BY, be.sha256(debate["llm_input"]))
+            for b in kept:
+                b["bill_id"], b["row_p"] = find_row(engine, b["item"], debate["loksabha"], decision_key, found)
         except dm.DecisionError as exc:
             r["error"] = f"{type(exc).__name__}: {exc}"
+            continue
+        with engine.begin() as conn:
+            for b in kept:
+                if b["bill_id"] is None:
+                    b["bill_id"] = bp.new_row(conn, b["item"], debate["loksabha"])
+            bp.store(conn, debate, r["answer"], r["bills"], r["warnings"], args.model, version, r["tokens"],
+                     JUDGED_BY, be.sha256(debate["llm_input"]))
     for r in records:
         line = r.get("error") or f"{len(r['bills'])} bills, {sum(b['kept'] for b in r['bills'])} kept. {'; '.join(r['warnings'])}"
         print(f"  {be.debate_name(r['debate'])}: {line}", flush=True)
