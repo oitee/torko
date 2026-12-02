@@ -3,7 +3,8 @@
     python -m torko.ingest.pdf.report
 
 It prints the mode of the run, the sittings that wait for your review, the days whose last read failed the quality
-gate, the days that the job read from hourly PDFs (no Full Day PDF yet), and the tokens of the PDF path.
+gate, the days that the job read from hourly PDFs (no Full Day PDF yet), the days that the last fetch could not read,
+and the tokens of the PDF path.
 
 The tokens are counted over the answers that store tokens: the summaries, the bill extractions, and the stances.
 The tag check and the points store none, so the real cost is higher. The tokens of the versions that were replaced
@@ -14,7 +15,7 @@ from __future__ import annotations
 from sqlalchemy import text
 
 from torko.db.engine import get_engine
-from torko.ingest.pdf import config, retire
+from torko.ingest.pdf import config, fetch_sittings, retire
 
 
 def latest_rows(conn) -> list[dict]:
@@ -34,7 +35,13 @@ def provisional_tokens(conn) -> dict[str, int]:
     return total
 
 
-def report_lines(cfg: config.PdfConfig, rows: list[dict], tokens: dict[str, int] | None) -> list[str]:
+def fetch_errors() -> list[str]:
+    path = fetch_sittings.ERRORS_FILE
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+def report_lines(cfg: config.PdfConfig, rows: list[dict], tokens: dict[str, int] | None,
+                 errors: list[str] | None = None) -> list[str]:
     out = [f"PDF path: {cfg.describe()}"]
     waiting = [r for r in rows if r["state"] == "awaiting_review"]
     out.append(f"sittings that wait for your review: {len(waiting)}"
@@ -52,6 +59,8 @@ def report_lines(cfg: config.PdfConfig, rows: list[dict], tokens: dict[str, int]
     processing = [r for r in rows if r["state"] == "processing"]
     if processing:
         out.append("days whose paid stages are not done: " + ", ".join(str(r["sitting_date"]) for r in processing))
+    if errors:
+        out.append("ERRORS of the last PDF fetch:" + "".join(f"\n  {e}" for e in errors))
     if tokens is not None:
         out.append("tokens of the PDF path so far (summaries, bills, stances only): "
                    + ", ".join(f"{k} {v:,}" for k, v in sorted(tokens.items())))
@@ -67,7 +76,7 @@ def main() -> None:
             return
         rows = latest_rows(conn)
         tokens = provisional_tokens(conn) if rows else None
-    print("\n".join(report_lines(cfg, rows, tokens)), flush=True)
+    print("\n".join(report_lines(cfg, rows, tokens, fetch_errors() if cfg.reads_pdf else None)), flush=True)
 
 
 if __name__ == "__main__":

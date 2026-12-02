@@ -25,7 +25,8 @@ site until the new version is published (promote.py).
 A day that has HTML debates is never read: two versions of one day must not be on the site.
 
 An error of one day (for example a sansad.in request that fails) goes to the log as "<date>: ERROR ...", and the step
-ends with success, so the rest of the nightly job runs. The day is read again on the next night.
+ends with success, so the rest of the nightly job runs. The day is read again on the next night. The errors of the
+last run are in var/pdf/fetch_errors.txt, and report.py prints them at the end of the run log.
 """
 from __future__ import annotations
 
@@ -42,7 +43,7 @@ from torko.db.engine import get_engine
 from torko.ingest.pdf import config, files, gate, kinds, layout, retire
 from torko.paths import VAR
 
-START_TITLE = layout.START_TITLE
+ERRORS_FILE = VAR / "pdf" / "fetch_errors.txt"   # the errors of the last run, for report.py
 
 
 def log(msg: str) -> None:
@@ -98,7 +99,7 @@ def debate_rows(sections: list[dict], used: list[dict], term: int, session: int,
         rows.append({
             "loksabha": term, "session": session, "sitting_id": sitting_id, "section_no": number,
             "raw_html": body, "raw_html_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
-            "title": None if section["title"] == START_TITLE else section["title"],
+            "title": None if section["title"] == layout.START_TITLE else section["title"],
             "debate_type": type_string, "debate_date": day,
             "source_url": f"{where['url']}#page={page}",
             "extra": json.dumps({"pdf": {"file": where["name"], "page": page, "printed_page": section["start_page"],
@@ -199,6 +200,17 @@ def keep_version(conn, sitting_id: int, listed: list[dict], fp: str, full: bool,
                      [{"source_url": r["source_url"], "sid": sitting_id, "section_no": r["section_no"]} for r in rows])
 
 
+def save_errors(errors: list[str], dry_run: bool) -> None:
+    """Replace the errors of the last run. With no error, the file is removed. A dry run changes nothing."""
+    if dry_run:
+        return
+    if not errors:
+        ERRORS_FILE.unlink(missing_ok=True)
+        return
+    ERRORS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    ERRORS_FILE.write_text("".join(f"{datetime.now():%Y-%m-%d %H:%M} {e}\n" for e in errors), encoding="utf-8")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--term", type=int, default=18)
@@ -212,9 +224,12 @@ def main() -> None:
     try:
         found = current_session(args.term)
     except Exception as exc:   # sansad.in does not answer: the rest of the nightly job must still run
-        log(f"ERROR: the session list of term {args.term} failed: {type(exc).__name__}: {exc}. No day read tonight.")
+        error = f"ERROR: the session list of term {args.term} failed: {type(exc).__name__}: {exc}. No day read tonight."
+        log(error)
+        save_errors([error], args.dry_run)
         return
     if found is None:
+        save_errors([], args.dry_run)
         log(f"term {args.term} has no session with uncorrected PDFs")
         return
     session, dates = found
@@ -224,16 +239,17 @@ def main() -> None:
         days = [d for d in days if d == wanted]
     log(f"session {session}: {len(days)} sitting days on or after {cfg.pdf_from.isoformat()}")
     engine = get_engine()
-    failed = 0
+    errors = []
     for iso in days:
         try:
             log(fetch_day(engine, args.term, session, iso, args.dry_run))
         except Exception as exc:   # one day must not stop the other days
-            failed += 1
-            log(f"{iso}: ERROR {type(exc).__name__}: {exc}")
-    if failed:
+            errors.append(f"{iso}: ERROR {type(exc).__name__}: {exc}")
+            log(errors[-1])
+    save_errors(errors, args.dry_run)
+    if errors:
         # The step ends with success, so that the HTML import and the other stages of the night still run.
-        log(f"{failed} days failed and will be read again on the next night")
+        log(f"{len(errors)} days failed and will be read again on the next night")
 
 
 if __name__ == "__main__":

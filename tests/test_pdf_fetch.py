@@ -17,6 +17,12 @@ from torko.ingest.pdf import config, fetch_sittings, files, layout, promote, rep
 DATA = Path(__file__).parent / "data" / "pdf"
 
 
+@pytest.fixture(autouse=True)
+def errors_file(monkeypatch, tmp_path):
+    """No test writes the errors file of the real runs."""
+    monkeypatch.setattr(fetch_sittings, "ERRORS_FILE", tmp_path / "fetch_errors.txt")
+
+
 # --- the flags ----------------------------------------------------------------------------------------------------
 
 def test_the_default_mode_is_html_and_reads_no_pdf():
@@ -292,6 +298,11 @@ def test_an_error_of_one_day_goes_to_the_log_and_the_step_ends_with_success(monk
     assert "2026-11-30: ERROR ConnectionError: the size request failed" in out
     assert "2026-12-01: no change" in out
     assert "1 days failed and will be read again on the next night" in out
+    cfg = config.PdfConfig("pdf", date(2026, 11, 30), True)
+    assert "2026-11-30: ERROR ConnectionError" in "\n".join(report.report_lines(cfg, [], None, report.fetch_errors()))
+    monkeypatch.setattr(fetch_sittings, "fetch_day", lambda *a: "no change")
+    fetch_sittings.main()                       # a good run removes the errors of the run before it
+    assert report.fetch_errors() == []
 
 
 def test_a_failed_session_list_reads_no_day_and_ends_with_success(monkeypatch, capsys):
@@ -303,6 +314,7 @@ def test_a_failed_session_list_reads_no_day_and_ends_with_success(monkeypatch, c
     monkeypatch.setattr("sys.argv", ["fetch_sittings"])
     fetch_sittings.main()
     assert "ERROR: the session list of term 18 failed" in capsys.readouterr().out
+    assert "session list of term 18" in report.fetch_errors()[0]
 
 
 def test_a_day_that_fails_the_gate_gets_no_debate(conn, sansad):
