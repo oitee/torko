@@ -56,15 +56,15 @@ def label_alias_lookup(engine) -> dict[tuple[int, str], int]:
 def provisional_decision_lookup(engine) -> dict[tuple[int, object, str], int | None]:
     """The name corrections of the manual review of provisional sittings: (term, date, normalised label) -> person.
 
-    A person of None means "this label names no person". Empty when the table does not exist yet.
+    A person of None means "this label names no person". Empty when the table does not exist yet. Any other database
+    error stops the parse, because a parse with no corrections would lose them.
     """
-    try:
-        with engine.connect() as conn:
-            rows = conn.execute(text(
-                "SELECT term, sitting_date, label, person_id FROM provisional_name_decisions")).fetchall()
-        return {(r.term, r.sitting_date, r.label): r.person_id for r in rows}
-    except Exception:
-        return {}
+    with engine.connect() as conn:
+        if not conn.execute(text("SELECT to_regclass('pipeline.provisional_name_decisions')")).scalar():
+            return {}
+        rows = conn.execute(text(
+            "SELECT term, sitting_date, label, person_id FROM provisional_name_decisions")).fetchall()
+    return {(r.term, r.sitting_date, r.label): r.person_id for r in rows}
 
 
 def role_id_lookup(engine) -> dict[str, tuple[int, str]]:

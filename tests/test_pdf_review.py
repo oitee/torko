@@ -122,6 +122,14 @@ def test_the_parse_reads_the_decisions_by_term_day_and_label(conn, monkeypatch):
     assert found[(18, DAY, normalize_label(LABEL))] == person
 
 
+def test_a_database_error_stops_the_parse_and_loses_no_correction():
+    class Engine:
+        def connect(self):
+            raise ConnectionError("the database is down")
+    with pytest.raises(ConnectionError):
+        populate_turns.provisional_decision_lookup(Engine())
+
+
 def test_approve_publishes_and_retires_the_older_version(conn):
     old = make_day(conn, state="published", version=1)
     new = make_day(conn, state="awaiting_review", version=2)
