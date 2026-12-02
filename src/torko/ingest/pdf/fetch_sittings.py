@@ -64,10 +64,13 @@ def current_session(term: int) -> tuple[int, list[str]] | None:
 
 # --- the debates of one read ---------------------------------------------------------------------------------------
 
-def simple_html(section: dict) -> str:
+def simple_html(section: dict, with_title: bool = True) -> str:
     """The body of a provisional debate in the form that the HTML parser reads: one <p> for each paragraph, and the
-    label of a turn in bold before a colon. The title is the first paragraph, in bold with no colon."""
-    parts = [f"<p><b>{html.escape(section['title'])}</b></p>"]
+    label of a turn in bold before a colon. The title is the first paragraph, in bold with no colon.
+
+    with_title=False leaves the title out. The title of a clause section in the body of its bill would become words of
+    the speaker before it."""
+    parts = [f"<p><b>{html.escape(section['title'])}</b></p>"] if with_title else []
     for turn in section["turns"]:
         paras = turn["text"].split("\n\n")
         first = f"<b>{html.escape(turn['label'])}:</b> " if turn["label"] else ""
@@ -80,15 +83,18 @@ def debate_rows(sections: list[dict], used: list[dict], term: int, session: int,
     """One row of app.debates for each section that is written. Pure, so a test can read it.
 
     used: the files of the read, [{"name", "url", "size"}], in the order of the read. section_no is the place of the
-    section in the read, from 1, so the numbers of one read never change. Question Hour sections are not written.
+    section in the read, from 1, so the numbers of one read never change. Question Hour sections are not written. A
+    clause section of a bill is not a debate of its own: its text goes at the end of the debate of the bill.
     """
     rows = []
+    parents = kinds.clause_parents([s["title"] for s in sections])
     for number, (section, (kind, type_string)) in enumerate(zip(sections, kinds.section_types(sections)), 1):
-        if kind == kinds.QUESTION_HOUR or not section["turns"]:
+        if kind == kinds.QUESTION_HOUR or not section["turns"] or parents.get(number - 1) is not None:
             continue
         where = used[section.get("pdf_file") or 0]
         page = section.get("pdf_page") or 1
-        body = simple_html(section)
+        clauses = [sections[i] for i, parent in parents.items() if parent == number - 1 and sections[i]["turns"]]
+        body = "\n".join([simple_html(section), *(simple_html(s, with_title=False) for s in clauses)])
         rows.append({
             "loksabha": term, "session": session, "sitting_id": sitting_id, "section_no": number,
             "raw_html": body, "raw_html_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),

@@ -22,6 +22,9 @@ Private members' business lasts to the end of the day. Two signs start it:
     - a turn of the chair that announces it ("अब गैर-सरकारी सदस्यों का कार्य लिया जाएगा", "Private Members'
       Business"). It starts at the next section. On 5 December 2025 no title had the sign, and only this turn had it.
 A Bill section in private members' business gets "PRIVATE MEMBERS' BILLS", which the bill step does not select.
+
+A clause section has only a part of a bill as its title, for example "खंड 9", "Clause 13" or "पहली अनुसूची". The House
+votes on each part after the debate of the bill. clause_parents gives the bill section that each one belongs to.
 """
 from __future__ import annotations
 
@@ -68,6 +71,31 @@ def kind_of_titles(titles: list[str]) -> list[str]:
             out.append("discussion")
         else:
             out.append("other")
+    return out
+
+
+CLAUSE_TITLE = re.compile(
+    r"(?:नया\s+|NEW\s+)?(?:खंड|खण्ड|CLAUSES?)[\s\-–—]*\d+\s*[A-Zक-ह]?"
+    r"|(?:\S+\s+)?अनुसूची|(?:THE\s+)?(?:\w+\s+)?SCHEDULE|अधिनियमन सूत्र|ENACTING FORMULA", re.I)
+
+
+def is_clause(title: str) -> bool:
+    """True when the whole title is a part of a bill. A subject that only names a clause or a schedule is not one."""
+    return bool(CLAUSE_TITLE.fullmatch(title.strip()))
+
+
+def clause_parents(titles: list[str]) -> dict[int, int]:
+    """{place of a clause section: place of its bill section}. A clause section belongs to the last bill section
+    before it. Sections of the kind Other can be between them, for example the notice about the voting machine. A
+    section of another kind ends the bill. A clause section with no bill before it is not in the result."""
+    out, bill = {}, None
+    for i, (title, kind) in enumerate(zip(titles, kind_of_titles(titles))):
+        if kind == "bill":
+            bill = i
+        elif kind != "other":
+            bill = None
+        elif bill is not None and is_clause(title):
+            out[i] = bill
     return out
 
 

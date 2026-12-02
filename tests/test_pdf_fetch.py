@@ -127,6 +127,18 @@ def test_question_hour_is_not_written_and_the_section_numbers_stay():
     assert rows[0]["title"] is None
 
 
+def test_the_clauses_go_to_the_end_of_the_debate_of_their_bill_and_their_titles_are_no_words_of_a_speaker():
+    def sec(title, label, words):
+        return {"title": title, "start_page": 1, "turns": [{"label": label, "text": words}]}
+    sections = [sec("TRIBUNALS REFORMS BILL", "SHRI C (D)", "I oppose."), sec("VOTING NOTICE", "SECRETARY-GENERAL", "Vote."),
+                sec("खंड 2", "HON. SPEAKER", "The question is."), sec("Clause 3", "SHRI E (F)", "I move.")]
+    rows = fetch_sittings.debate_rows(sections, USED, 18, 8, date(2026, 12, 1), sitting_id=7)
+    assert [(r["section_no"], r["title"]) for r in rows] == [(1, "TRIBUNALS REFORMS BILL"), (2, "VOTING NOTICE")]
+    turns = [(s.get("speakerLabel"), s["text"].strip()) for s in split_by_speaker(rows[0]["raw_html"], [], [])
+             if s.get("speakerLabel")]
+    assert turns == [("SHRI C (D)", "I oppose."), ("HON. SPEAKER", "The question is."), ("SHRI E (F)", "I move.")]
+
+
 def test_the_parser_reads_the_simple_html_with_the_labels_of_the_pdf():
     body = fetch_sittings.simple_html(SECTIONS[2])
     assert "&lt;para&gt;" in body

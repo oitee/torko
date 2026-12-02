@@ -114,3 +114,26 @@ def test_the_supplementary_demands_of_15_december_2025_are_budget():
     kinds_of = dict(zip(titles, kinds.kind_of_titles(titles)))
     demands = [t for t in titles if "अनुपूरक मांग" in t]
     assert demands and all(kinds_of[t] == "budget" for t in demands)
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("खंड 9", True), ("खंड-1", True), ("Clause 13", True), ("CLAUSE 20", True), ("अनुसूची", True), ("पहली अनुसूची", True),
+    ("अधिनियमन सूत्र", True),
+    ("Re: Need to include Bhojpuri language in the Eighth Schedule to the Constitution", False),
+    ("(iii) Committee on Welfare of Scheduled Castes and Scheduled Tribes", False),
+    ("CONSTITUTION (AMENDMENT) BILL (Amendment of the Eighth Schedule)", False),
+])
+def test_a_title_that_is_only_a_part_of_a_bill_is_a_clause(title, expected):
+    assert kinds.is_clause(title) is expected
+
+
+def test_a_clause_belongs_to_the_last_bill_before_it():
+    # The order of 1 December 2026: the notice about the voting machine stands between the bill and its clauses.
+    titles = ["CONSTITUTION (ONE HUNDRED AND THIRTY-SECOND AMENDMENT) BILL", "ANNOUNCEMENT RE: AUTOMATIC VOTE RECORDING SYSTEM",
+              "खंड 2", "खंड 3", "DELIMITATION (SECOND) BILL", "खंड 1"]
+    assert kinds.clause_parents(titles) == {2: 0, 3: 0, 5: 4}
+
+
+def test_a_section_of_another_kind_ends_the_bill():
+    assert kinds.clause_parents(["TRIBUNALS REFORMS BILL", "लोक महत्व के विषय", "खंड 2"]) == {}
+    assert kinds.clause_parents(["खंड 2"]) == {}
