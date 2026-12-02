@@ -20,6 +20,7 @@ embed_summaries = 100_000       # about 150 tokens for each summary
 judge_items = 2_000_000         # about 3,400 tokens for each speech: 272 x 3,400 x 2 = about 1.85 million
 link_entities = 400_000         # about 1,000 tokens for each new name
 extract_bills = 150_000         # about 9,000 tokens for each government-bill debate
+pick_bills = 400_000            # about 30,000 tokens for each bill debate of the uncorrected PDF, both models
 judge_bills = 100_000           # about 1,500 tokens for each bill name
 merge_bills = 100_000           # pairs of bill names, and the joined summary of a bill
 judge_stances = 500_000         # about 2,700 tokens for each pair of a speech and a bill (185 pairs)

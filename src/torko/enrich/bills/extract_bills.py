@@ -57,13 +57,14 @@ def prompt_versions(folder: Path) -> dict[str, Path]:
 
 
 def all_debates(conn, term: int | None, ids: list[int] | None = None) -> list[tuple[int, int]]:
-    """(term, debate id) of every bill debate that has at least one turn, in date order.
+    """(term, debate id) of every bill debate of the HTML text that has at least one turn, in date order.
 
+    The uncorrected debates get their bills from pick_bills.
     ids: only these debates (an empty list gives none).
     """
     rows = conn.execute(text("""
         SELECT d.loksabha, d.id FROM debates d
-        WHERE d.debate_type = ANY(:types) AND (CAST(:term AS int) IS NULL OR d.loksabha = :term)
+        WHERE d.debate_type = ANY(:types) AND d.source = 'html' AND (CAST(:term AS int) IS NULL OR d.loksabha = :term)
           AND (CAST(:ids AS bigint[]) IS NULL OR d.id = ANY(CAST(:ids AS bigint[])))
           AND EXISTS (SELECT 1 FROM turns t WHERE t.debate_id = d.id)
         ORDER BY d.debate_date, d.loksabha, d.session, d.dbslno, d.id

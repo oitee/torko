@@ -62,7 +62,7 @@ SCHEMA = {
 def fetch_debate(conn, debate_id: int) -> dict | None:
     """Returns the debate with its turns in order, or None when the debate is not in the database."""
     row = conn.execute(text("""
-        SELECT id, loksabha, session, dbslno, title, debate_type, debate_date, source_url
+        SELECT id, loksabha, session, dbslno, title, debate_type, debate_date, source_url, source
         FROM debates WHERE id = :id
     """), {"id": debate_id}).mappings().first()
     if row is None:
@@ -72,7 +72,8 @@ def fetch_debate(conn, debate_id: int) -> dict | None:
         FROM turns t LEFT JOIN persons p ON p.id = t.person_id
         WHERE t.debate_id = :id ORDER BY t.seq
     """), {"id": row["id"]}).mappings().all()
-    debate = {k: row[k] for k in ("id", "loksabha", "session", "dbslno", "title", "debate_type", "source_url")}
+    debate = {k: row[k] for k in ("id", "loksabha", "session", "dbslno", "title", "debate_type", "source_url",
+                                      "source")}
     debate["debate_date"] = row["debate_date"].isoformat() if row["debate_date"] else None
     debate["turns"] = [dict(t) for t in turns]
     return debate
@@ -152,7 +153,7 @@ def build_input(conn, debate_id: int) -> dict | None:
     body = input_text(found)
     return {"debate_id": found["id"], "loksabha": found["loksabha"], "session": found["session"], "dbslno": found["dbslno"],
             "title": one_line(found["title"]), "debate_date": found["debate_date"],
-            "source_url": found["source_url"], "input": body, "input_sha256": sha256(body)}
+            "source_url": found["source_url"], "source": found["source"], "input": body, "input_sha256": sha256(body)}
 
 
 def debate_name(debate: dict) -> str:
@@ -357,12 +358,14 @@ def recheck_stored(conn) -> dict[str, int]:
     """Applies the checks again to every stored answer. It calls no model.
 
     The model, the prompt version, and the tokens of each row stay the same. A debate whose input text
-    has another hash today is skipped, because the stored answer is for the old text.
+    has another hash today is skipped, because the stored answer is for the old text. An uncorrected debate is
+    skipped, because its answer has other checks (bill_pick.py).
     After the run, a bills row that no debate_bills row uses any more is deleted.
     """
     rows = conn.execute(text("""
         SELECT e.debate_id, m.name AS model, e.prompt_version, e.input_sha256, e.raw, e.tokens
         FROM bill_extractions e JOIN models m ON m.id = e.model_id JOIN debates g ON g.id = e.debate_id
+        WHERE g.source = 'html'
         ORDER BY g.loksabha, g.session, g.dbslno, g.id
     """)).mappings().all()
     counts = {"rechecked": 0, "skipped_input_changed": 0,

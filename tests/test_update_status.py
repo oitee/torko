@@ -47,7 +47,7 @@ def test_a_new_start_marks_a_running_run_as_failed(conn):
 
 def test_each_paid_step_has_a_limit():
     for step in ("resolve_labels", "extract_entities", "embed_summaries", "judge_items", "link_entities",
-                 "extract_bills", "judge_bills", "merge_bills", "judge_stances", "extract_arguments",
+                 "extract_bills", "pick_bills", "judge_bills", "merge_bills", "judge_stances", "extract_arguments",
                  "group_arguments", "embed_arguments"):
         assert guard.limit(step) > 0
     with pytest.raises(KeyError):

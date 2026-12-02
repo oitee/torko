@@ -85,9 +85,13 @@ tagged:  ## stage `tagged`: candidate tags, the relevance check, and the links o
 	$(RUN) torko.enrich.tags.link_entities --pending --no-review
 	$(RUN) torko.jobs.status advance tagged
 
+# extract_bills and judge_bills work on the HTML debates. pick_bills works on the uncorrected debates, with the bill
+# list of sansad.in. A failed load keeps the old list and does not stop the job.
 bills:  ## stage `bills`: the bills of each new bill debate, the check, the merges, and the joined summaries
+	$(RUN) torko.enrich.bills.load_bill_list
 	$(RUN) torko.enrich.bills.extract_bills --pending
 	$(RUN) torko.enrich.bills.judge_bills --pending
+	$(RUN) torko.enrich.bills.pick_bills --pending
 	$(RUN) torko.enrich.bills.merge_bills --judge
 	$(RUN) torko.enrich.bills.merge_bills --apply
 	$(RUN) torko.enrich.bills.merge_bills --summaries

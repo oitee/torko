@@ -79,11 +79,13 @@ def keep(checks_failed: list[str], p: list[float] | None, keep_p: float = KEEP_P
 
 
 def scope_rows(conn, keys: list[int] | None, force: bool) -> dict[int, list[dict]]:
-    """The names to judge, grouped by debate id. Only the names that passed the script checks."""
+    """The names to judge, grouped by debate id. Only the names of HTML debates that passed the script checks.
+
+    pick_bills judges the names of the uncorrected debates."""
     rows = conn.execute(text("""
         SELECT d.id, d.debate_id, d.printed, d.extracted_role, d.judged_by, d.bill_id
         FROM debate_bills d JOIN debates g ON g.id = d.debate_id
-        WHERE d.checks_failed = '{}'
+        WHERE d.checks_failed = '{}' AND g.source = 'html'
         ORDER BY g.loksabha, g.session, g.dbslno, g.id, d.position
     """)).mappings().all()
     wanted = set(keys) if keys is not None else None
@@ -99,7 +101,8 @@ def scope_rows(conn, keys: list[int] | None, force: bool) -> dict[int, list[dict
 
 
 def all_judged_keys(conn) -> list[int]:
-    return sorted(conn.execute(text("SELECT DISTINCT debate_id FROM debate_bills WHERE checks_failed = '{}'")).scalars())
+    return sorted(conn.execute(text("SELECT DISTINCT d.debate_id FROM debate_bills d JOIN debates g ON g.id = d.debate_id "
+                                    "WHERE d.checks_failed = '{}' AND g.source = 'html'")).scalars())
 
 
 def store(conn, debate: dict, names: list[dict], answers: dict, keep_p: float) -> tuple[int, list[str]]:
@@ -141,8 +144,9 @@ def delete_unused_bills(conn) -> int:
 
 
 def rethreshold(conn, keep_p: float) -> dict[str, int]:
-    rows = conn.execute(text("SELECT id, checks_failed, judge_role_p, kept, bill_id FROM debate_bills "
-                             "WHERE judge_role_p IS NOT NULL")).mappings().all()
+    rows = conn.execute(text("SELECT d.id, d.checks_failed, d.judge_role_p, d.kept, d.bill_id FROM debate_bills d "
+                             "JOIN debates g ON g.id = d.debate_id "
+                             "WHERE d.judge_role_p IS NOT NULL AND g.source = 'html'")).mappings().all()
     changed = 0
     for row in rows:
         kept = keep(list(row["checks_failed"]), list(row["judge_role_p"]), keep_p)
