@@ -7,7 +7,7 @@ its real characters. The table comes from the cmap and the GSUB tables of the fu
 The table is a data file in git: data/pdf/utsaah_glyphs.json. The font file is not in git. It is on
 https://sansad.in/ls/debates/hindiFonts. To build the table again from the font file:
 
-    python -m torko.ingest.pdf.glyphs --font var/pdf_bridge/font/utsaah.ttf
+    python -m torko.ingest.pdf.glyphs --font utsaah.ttf
 
 The build needs fontTools: pip install -e '.[pdf-glyphs]'.
 """

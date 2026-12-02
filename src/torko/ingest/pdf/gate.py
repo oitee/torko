@@ -9,7 +9,7 @@ A day that fails the gate gets no paid step. The gate looks for a read that went
     - more than MAX_OTHER_FONT_SHARE of the Devanagari letters in a font other than Utsaah: the glyph table cannot
       read that text, so its Hindi can be wrong
 
-The limits come from the 46 Full Day PDFs of sessions 6, 7 and 8 of term 18 that the tests of 1 December 2026 read:
+The limits come from the 46 Full Day PDFs of sessions 6, 7 and 8 of term 18 (tests/data/pdf/gate_counts_46_days.json):
     - the fewest words: 106 (19 December 2025, a short last day with 3 turns)
     - the most turns with no label: 5 (5 December 2025, 786 turns). The highest share: 1 of 3 (19 December 2025)
       and 4 of 77 (5.2%, 24 July 2026)
@@ -65,7 +65,7 @@ def gate(counts: dict) -> list[str]:
 
 
 def check_text(counts: dict) -> str:
-    """The text of check.txt, in the form of the test scripts of 1 December 2026."""
+    """The text of check.txt."""
     dev = counts["dev_mapped"] + counts["dev_unmapped"]
     lines = [
         f"PDF pages read: {counts['pages']} (cover and contents skipped: {counts['front_matter_pages']})",

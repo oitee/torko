@@ -73,7 +73,7 @@ def fetch_debate(conn, debate_id: int) -> dict | None:
         WHERE t.debate_id = :id ORDER BY t.seq
     """), {"id": row["id"]}).mappings().all()
     debate = {k: row[k] for k in ("id", "loksabha", "session", "dbslno", "title", "debate_type", "source_url",
-                                      "source")}
+                                  "source")}
     debate["debate_date"] = row["debate_date"].isoformat() if row["debate_date"] else None
     debate["turns"] = [dict(t) for t in turns]
     return debate

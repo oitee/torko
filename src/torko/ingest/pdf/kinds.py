@@ -61,7 +61,7 @@ def kind_of_titles(titles: list[str]) -> list[str]:
             out.append("zero_hour")
         elif re.search(r"BUDGET|बजट|DEMANDS? FOR GRANTS|अनुदान\S* (?:की )?(?:\S+ )?मांग", u):
             out.append("budget")
-        elif (re.search(r"\bBILLS?\b|विधेयक|STATUTORY RESOLUTION|सांविधिक संकल्प", u)
+        elif ((BILL_WORD.search(u) or STATUTORY.search(u))
               and not re.search(r"ASSENT|अनुमति|MESSAGE|संदेश", u)):
             out.append("bill")
         elif re.search(r"STATEMENT|वक्तव्य", u):

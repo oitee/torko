@@ -14,9 +14,10 @@ The modules that read the PDFs (no database access):
     day.py     the command that reads one day and writes day.json, day.txt and check.txt
     config.py  the three settings in .env: TORKO_DAILY_SOURCE, TORKO_PDF_FROM, TORKO_PDF_REVIEW
 
-The steps of the daily job (they read and write the database):
+The steps of the daily job and the manual review (they read and write the database):
     fetch_sittings.py  reads each new or changed day of the current session into provisional debates
     promote.py         moves a sitting whose paid stages are done to the review, or to the site
     retire.py          deletes the provisional debates of sittings with every row that depends on them
+    review.py          the manual review: the report, the name corrections, the approval or the rejection
     report.py          the lines of the PDF path at the end of the run log
 """

@@ -39,12 +39,6 @@ def older_versions(conn, sitting_id: int) -> list[int]:
         ORDER BY o.id"""), {"i": sitting_id}).scalars())
 
 
-def newer_version(conn, sitting_id: int) -> int | None:
-    return conn.execute(text("""
-        SELECT o.version FROM sittings o JOIN sittings s ON (o.term, o.session, o.sitting_date) = (s.term, s.session, s.sitting_date)
-        WHERE s.id = :i AND o.version > s.version ORDER BY o.version DESC LIMIT 1"""), {"i": sitting_id}).scalar()
-
-
 def publish(conn, sitting_id: int, note: str | None = None) -> dict[str, int]:
     """Publish a sitting and retire its older versions. Returns the counts of the retired rows."""
     retired = retire.retire(conn, older_versions(conn, sitting_id), "replaced", note="replaced by a newer version")

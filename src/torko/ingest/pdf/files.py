@@ -8,9 +8,8 @@ Two sansad.in APIs:
         the PDF files of one sitting: [{"fileName": "11:00AM to 12:00PM", "fileType": "pdf", "fileUrl": "..."}].
         A complete day also has a file with the name "Full Day".
 
-A sitting is complete when its file list has a Full Day PDF. The daily job also reads a day that is not complete
-(decision of 1 December 2026): with no Full Day PDF, it reads the hourly PDFs in time order. A later night reads the
-day again when its file list changes. The fingerprint of a file list holds the name, the address, and the size of
+A sitting is complete when its file list has a Full Day PDF. The daily job also reads a day that is not complete:
+with no Full Day PDF, it reads the hourly PDFs in time order. A later night reads the day again when its file list changes. The fingerprint of a file list holds the name, the address, and the size of
 each file, so a new file, a lost file, a new address, or a new size each give a new fingerprint.
 
 sansad.in refuses a HEAD request (403). A GET of one byte answers 206 with "Content-Range: bytes 0-0/<size>".

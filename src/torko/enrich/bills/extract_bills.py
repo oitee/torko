@@ -98,17 +98,13 @@ def estimate(inputs: list[dict]) -> dict:
     return {"input": int(words * 2.0 + len(inputs) * 1200), "output": len(inputs) * 400}
 
 
-def name(d: dict) -> str:
-    return be.debate_name(d)
-
-
 def review_markdown(records: list[dict], header: dict) -> str:
     out = [f"# Bill extraction review, {header['run_date']}", "",
            f"Model `{header['model']}`, prompt `{header['prompt_version']}`. {len(records)} debates, seed {header['seed']}.",
            "", "For each debate, write `ok`, or what is wrong, after `review:`.", ""]
     for i, record in enumerate(records, 1):
         debate = record["debate"]
-        out += [f"## {i}. {name(debate)}: {debate['title'] or '(no title)'}", "",
+        out += [f"## {i}. {be.debate_name(debate)}: {debate['title'] or '(no title)'}", "",
                 f"{debate['debate_date']}. [Source]({debate['source_url']}). {len(debate['input'].split())} input words.", ""]
         if record.get("error"):
             out += [f"**Error.** {record['error']}", "", "review: ", ""]
@@ -197,7 +193,7 @@ def main() -> None:
             try:
                 answer, tokens = fut.result()
             except (ApiError, json.JSONDecodeError, KeyError, IndexError) as exc:
-                print(f"  {name(debate)}: failed: {exc}", flush=True)
+                print(f"  {be.debate_name(debate)}: failed: {exc}", flush=True)
                 records.append({"debate": debate, "error": str(exc)})
                 continue
             if args.no_store:
@@ -208,7 +204,7 @@ def main() -> None:
             for k in totals:
                 totals[k] += tokens.get(k) or 0
             kept = sum(bill["kept"] for bill in bills)
-            print(f"  {name(debate)}: {len(bills)} bills, {kept} kept. {'; '.join(warnings)}", flush=True)
+            print(f"  {be.debate_name(debate)}: {len(bills)} bills, {kept} kept. {'; '.join(warnings)}", flush=True)
             records.append({"debate": debate, "answer": answer, "bills": bills, "warnings": warnings})
 
     records.sort(key=lambda record: (record["debate"]["loksabha"], record["debate"]["session"],
@@ -222,7 +218,7 @@ def main() -> None:
     if no_bill and not args.no_store:
         path = free_path(f"no_bill_{today}", ".tsv")
         lines = ["debate\ttitle\treason"] + [
-            f"{name(record['debate'])}\t{record['debate']['title']}\t{record['answer'].get('none_reason') or '; '.join(record['warnings'])}"
+            f"{be.debate_name(record['debate'])}\t{record['debate']['title']}\t{record['answer'].get('none_reason') or '; '.join(record['warnings'])}"
             for record in no_bill]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(f"No kept bill: {len(no_bill)} debates, in {path.relative_to(REPO)}")
