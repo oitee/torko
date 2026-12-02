@@ -5,7 +5,7 @@ import Button from "../../components/Button.jsx";
 import CopyButton from "../../components/CopyButton.jsx";
 import { accessedToday } from "../../components/HeadActions.jsx";
 import Popover from "../../components/Popover.jsx";
-import Uncorrected, { isUncorrected, originalLabel, UNCORRECTED_NOTE } from "../../components/Uncorrected.jsx";
+import Uncorrected, { isUncorrected, originalLabel } from "../../components/Uncorrected.jsx";
 import { tidyTitle } from "../../assets/js/titles.js";
 import { SITE_URL } from "../../assets/js/site.js";
 import "./DebateHead.css";
@@ -112,11 +112,11 @@ export default function DebateHead({ debate }) {
             </button>
           )}
           <p className="debate-head__date">
-            {formatDateWithWeekday(debate.date)} <Uncorrected item={debate} />
+            {formatDateWithWeekday(debate.date)}
+            {isUncorrected(debate) && " · "}
+            <Uncorrected item={debate} />
           </p>
         </div>
-
-        {isUncorrected(debate) && <p className="debate-head__laid meta">{UNCORRECTED_NOTE}</p>}
 
         {debate.laid && (
           <p className="debate-head__laid meta">

@@ -24,6 +24,7 @@
   --source-model: oklch(0.5 0.11 295);
   --source-word: oklch(0.5 0.11 240);
   --source-meaning: oklch(0.5 0.11 65);
+  --uncorrected: oklch(0.5 0.11 65);
 
   /* Party colours: party charts only */
   --party-bjp: #cd7407;
@@ -104,6 +105,7 @@
   --source-model: oklch(0.76 0.11 295);
   --source-word: oklch(0.76 0.11 240);
   --source-meaning: oklch(0.76 0.11 65);
+  --uncorrected: oklch(0.76 0.11 65);
   --party-bjp: #ff9933;
   --party-inc: #00bfff;
   --party-aitc: #20c646;
@@ -130,6 +132,7 @@
     --source-model: oklch(0.76 0.11 295);
     --source-word: oklch(0.76 0.11 240);
     --source-meaning: oklch(0.76 0.11 65);
+    --uncorrected: oklch(0.76 0.11 65);
     --party-bjp: #ff9933;
     --party-inc: #00bfff;
     --party-aitc: #20c646;

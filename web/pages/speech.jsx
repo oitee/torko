@@ -22,7 +22,7 @@ import SpeechTags from "./speech/SpeechTags.jsx";
 import SpeechText from "./speech/SpeechText.jsx";
 import "./speech.css";
 import PartyLink from "../components/PartyLink.jsx";
-import { isUncorrected, originalLabel, UNCORRECTED_NOTE } from "../components/Uncorrected.jsx";
+import Uncorrected, { originalLabel } from "../components/Uncorrected.jsx";
 
 // Map speech language code to full English description.
 function languageWord(lang) {
@@ -117,9 +117,6 @@ export default function Speech() {
   const answerBlock = (
     <div className={`speech-header ${longTitle ? "speech-header--long-title" : ""}`}>
       <PageAnswer>{speech.debate || "Speech"}</PageAnswer>
-      {isUncorrected(speech) && (
-        <p className="speech-header__uncorrected meta">{UNCORRECTED_NOTE}</p>
-      )}
 
       <div className="speech-header__member">
         {speech.member ? (
@@ -144,6 +141,7 @@ export default function Speech() {
 
       <div className="speech-header__facts mono">
         <span>{formatDateISO(speech.date)}</span>
+        <Uncorrected item={speech} />
         <span>{termShort(speech.term)}</span>
         {langText && <span>{langText}</span>}
         {speech.words ? <span>{formatNumber(speech.words)} words</span> : null}
@@ -233,9 +231,7 @@ export default function Speech() {
             <>
               <dt>Link</dt>
               <dd>
-                <a href={speech.source_url} target="_blank" rel="noopener noreferrer">
-                  {isUncorrected(speech) ? "sansad.in, uncorrected PDF" : "sansad.in"}
-                </a>
+                <a href={speech.source_url} target="_blank" rel="noopener noreferrer">sansad.in</a>
               </dd>
             </>
           )}

@@ -1,12 +1,54 @@
 /* The sign of the uncorrected text. All values come from tokens.css. */
 .uncorrected {
-  display: inline-block;
-  align-self: flex-start;
-  padding: 0 var(--space-1);
-  border: 1px dashed var(--source-meaning);
-  color: var(--source-meaning);
-  font-family: var(--font-mono);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--uncorrected);
+  white-space: nowrap;
+}
+
+.uncorrected__icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25em;
+  height: 1.25em;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: 0.8em;
+  line-height: 1;
+  cursor: help;
+}
+
+/* A larger area for a finger. */
+.uncorrected__icon::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-3));
+}
+
+.uncorrected__note {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - var(--space-8));
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--hairline);
+  background: var(--sheet);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink);
+  font-family: var(--font-sans);
   font-size: var(--size-count);
   line-height: var(--lh-count);
-  white-space: nowrap;
+  white-space: normal;
 }
