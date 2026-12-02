@@ -121,13 +121,13 @@ def fingerprint(listed: list[dict]) -> str:
 
 
 def download(item: dict, folder: Path) -> Path:
-    """Download one PDF into folder. A file that is already there is not downloaded again."""
+    """Download one PDF into folder. A file that is already there is replaced, because sansad.in can change a file and
+    keep its name."""
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{item['fileName'].strip().replace(':', '.')}.pdf"
-    if not path.exists():
-        resp = requests.get(item["fileUrl"], timeout=TIMEOUT * 2)
-        resp.raise_for_status()
-        path.write_bytes(resp.content)
+    resp = requests.get(item["fileUrl"], timeout=TIMEOUT * 2)
+    resp.raise_for_status()
+    path.write_bytes(resp.content)
     return path
 
 

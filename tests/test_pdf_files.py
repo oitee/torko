@@ -43,3 +43,17 @@ def test_fetch_full_day_stops_when_there_is_no_full_day_pdf(monkeypatch, tmp_pat
     monkeypatch.setattr(files, "download", lambda *a: pytest.fail("an hourly PDF must never be downloaded"))
     with pytest.raises(files.NoFullDay):
         files.fetch_full_day(18, 8, "30/11/2026", tmp_path)
+
+
+def test_a_file_that_changed_and_kept_its_name_is_downloaded_again(monkeypatch, tmp_path):
+    """A read with the same text keeps the version, so the next read of the day uses the same folder."""
+    class Answer:
+        def __init__(self, content):
+            self.content = content
+
+        def raise_for_status(self):
+            pass
+    bodies = {"u1": b"old", "u2": b"new"}
+    monkeypatch.setattr(files.requests, "get", lambda url, **kw: Answer(bodies[url]))
+    files.download({"fileName": "Full Day", "fileUrl": "u1"}, tmp_path)
+    assert files.download({"fileName": "Full Day", "fileUrl": "u2"}, tmp_path).read_bytes() == b"new"
