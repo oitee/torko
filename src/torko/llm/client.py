@@ -24,7 +24,8 @@ THINKING_LEVELS = ("low", "medium", "high")
 def generate(model: str, system: str, body_text: str, key: str, schema: dict, retries: int = 8,
              thinking: str | None = None) -> tuple[dict, dict]:
     """One call to the generative LLM with a JSON answer that keeps to the schema. Returns the parsed answer
-    and the token counts. It waits and asks again on HTTP 429 and on server errors.
+    and the token counts. It waits and asks again on HTTP 429, on server errors, on a timeout, and on a dropped
+    connection.
     thinking: one of THINKING_LEVELS, or None for the default level of the model."""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {
@@ -37,7 +38,13 @@ def generate(model: str, system: str, body_text: str, key: str, schema: dict, re
             raise ValueError(f"unknown thinking level {thinking!r}")
         body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": thinking}
     for attempt in range(retries):
-        resp = requests.post(url, json=body, headers={"x-goog-api-key": key}, timeout=300)
+        try:
+            resp = requests.post(url, json=body, headers={"x-goog-api-key": key}, timeout=300)
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            wait = min(60, 5 * 2 ** attempt)
+            print(f"  {type(exc).__name__}, wait {wait}s", flush=True)
+            time.sleep(wait)
+            continue
         if resp.status_code == 429 or resp.status_code >= 500:
             wait = min(60, 5 * 2 ** attempt)
             print(f"  HTTP {resp.status_code}, wait {wait}s", flush=True)
@@ -52,7 +59,7 @@ def generate(model: str, system: str, body_text: str, key: str, schema: dict, re
         tokens = {"input": usage.get("promptTokenCount"), "output": usage.get("candidatesTokenCount"),
                   "thinking": usage.get("thoughtsTokenCount")}
         return json.loads(raw), tokens
-    raise ApiError(f"still rate-limited after {retries} attempts")
+    raise ApiError(f"no answer after {retries} attempts (rate limit, server error, or network)")
 
 
 def model_id(conn, name: str) -> int:

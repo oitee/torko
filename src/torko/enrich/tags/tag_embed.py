@@ -64,13 +64,19 @@ def to_pgvector(values: list[float]) -> str:
 
 
 def embed_batch(texts: list[str], task_type: str, key: str, retries: int = 8) -> list[list[float]]:
-    """Embed at most BATCH_SIZE texts. Retries on HTTP 429 and server errors."""
+    """Embed at most BATCH_SIZE texts. Retries on HTTP 429, server errors, a timeout, and a dropped connection."""
     if task_type not in TASK_TYPES:
         raise ValueError(f"unknown task type: {task_type}")
     body = {"requests": [{"model": f"models/{MODEL}", "content": {"parts": [{"text": t}]},
                           "taskType": task_type, "outputDimensionality": DIMS} for t in texts]}
     for attempt in range(retries):
-        resp = requests.post(API_URL, json=body, headers={"x-goog-api-key": key}, timeout=120)
+        try:
+            resp = requests.post(API_URL, json=body, headers={"x-goog-api-key": key}, timeout=120)
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            wait = min(60, 5 * 2 ** attempt)
+            print(f"  {type(exc).__name__}, wait {wait}s", flush=True)
+            time.sleep(wait)
+            continue
         if resp.status_code == 429 or resp.status_code >= 500:
             wait = min(60, 5 * 2 ** attempt)
             print(f"  HTTP {resp.status_code}, wait {wait}s", flush=True)
