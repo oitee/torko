@@ -55,9 +55,11 @@ members:  ## the member list first, so that a new member is known before the par
 	$(RUN) torko.identity.load_added_people
 
 # Both steps run in each mode of TORKO_DAILY_SOURCE (src/torko/ingest/pdf/config.py). The PDF step stops at once in
-# the mode html. The HTML import never takes a debate of a day that has provisional debates.
+# the mode html. The HTML import never takes a debate of a day that has provisional debates. The swap of the corrected
+# text (pdf/corrected.py) only reports the ready days, until TORKO_CORRECTED_SWAP is auto.
 fetch:  ## fetch the new debates of the current term (HTML, and the uncorrected PDFs in the mode pdf), and register them
 	$(RUN) torko.ingest.import_debates --loksabha $(TERM_NOW)
+	$(RUN) torko.ingest.pdf.corrected --auto
 	$(RUN) torko.ingest.pdf.fetch_sittings --term $(TERM_NOW)
 	$(RUN) torko.jobs.status register
 

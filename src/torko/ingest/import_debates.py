@@ -195,7 +195,8 @@ def provisional_dates(engine) -> set[date]:
     """The dates that have provisional debates from the uncorrected PDF.
 
     The HTML import never takes a debate of such a date, in each mode of the daily job. Two versions of one day must
-    not be on the site. The step that replaces the provisional debates of a day with its HTML debates is not built.
+    not be on the site. The swap (torko.ingest.pdf.corrected) replaces the provisional debates of a day with its HTML
+    debates, from the records that the import holds back here.
     """
     with engine.connect() as conn:
         return set(conn.execute(text(
@@ -218,6 +219,11 @@ def import_term(engine, loksabha: int, workers: int, batch_size: int,
         log(f"LS{loksabha}: {len(held)} debates skipped, because their date has provisional debates: {', '.join(days)}")
         held_ids = {id(r) for r in held}
         refs = [r for r in refs if id(r) not in held_ids]
+    # The swap reads the held records from a file. A dry run or a capped run does not see every record, so it keeps
+    # the file as it is.
+    if not dry_run and limit is None:
+        from torko.ingest.pdf import corrected
+        corrected.write_held(corrected.update_held(corrected.read_held(), loksabha, held, date.today()))
     todo = [r for r in refs if (loksabha, int(r["session"]), int(r["dbSlno"])) not in skip]
     stored = len(refs) - len(todo)
     if limit is not None:

@@ -67,6 +67,23 @@ def provisional_decision_lookup(engine) -> dict[tuple[int, object, str], int | N
     return {(r.term, r.sitting_date, r.label): r.person_id for r in rows}
 
 
+def review_person(source: str, person_id: int | None, name_source: str | None, key: tuple,
+                  decisions: dict) -> tuple[int | None, str | None]:
+    """Apply the name decision of the manual review of a day to one turn with no role. Returns (person, name source).
+
+    The uncorrected text: the review has the last word on a label of that day, also "no person" (None).
+    The corrected HTML text of a reviewed day (after the swap, pdf/corrected.py): a person of the review fills only a
+    label that the parser left with no person. The member code of the HTML wins, and "no person" changes nothing.
+    """
+    if key not in decisions:
+        return person_id, name_source
+    if source == "uncorrected":
+        return decisions[key], "review"
+    if source == "html" and person_id is None and decisions[key] is not None:
+        return decisions[key], "review"
+    return person_id, name_source
+
+
 def role_id_lookup(engine) -> dict[str, tuple[int, str]]:
     with engine.connect() as conn:
         rows = conn.execute(text("SELECT id, code, kind FROM speaker_roles")).fetchall()
@@ -183,11 +200,9 @@ def main() -> None:
                 if pid is not None:
                     person_id = pid
                     name_source = "label-alias"
-            # The manual review of a provisional sitting has the last word on a label of that day, also "no person".
-            if row.source == "uncorrected" and role_id is None:
+            if decisions and role_id is None:
                 key = (row.loksabha, row.debate_date, normalize_label(seg.get("speakerLabel")))
-                if key in decisions:
-                    person_id, name_source = decisions[key], "review"
+                person_id, name_source = review_person(row.source, person_id, name_source, key, decisions)
             values.append({
                 "debate_id": row.id,
                 "seq": seq,

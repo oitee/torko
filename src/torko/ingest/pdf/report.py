@@ -12,10 +12,12 @@ or rejected come from app.sittings.tokens.
 """
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import text
 
 from torko.db.engine import get_engine
-from torko.ingest.pdf import config, fetch_sittings, retire
+from torko.ingest.pdf import config, corrected, fetch_sittings, retire
 
 
 def latest_rows(conn) -> list[dict]:
@@ -41,7 +43,7 @@ def fetch_errors() -> list[str]:
 
 
 def report_lines(cfg: config.PdfConfig, rows: list[dict], tokens: dict[str, int] | None,
-                 errors: list[str] | None = None) -> list[str]:
+                 errors: list[str] | None = None, corrected_lines: list[str] | None = None) -> list[str]:
     out = [f"PDF path: {cfg.describe()}"]
     waiting = [r for r in rows if r["state"] == "awaiting_review"]
     out.append(f"sittings that wait for your review: {len(waiting)}"
@@ -52,13 +54,17 @@ def report_lines(cfg: config.PdfConfig, rows: list[dict], tokens: dict[str, int]
         out.append(f"days whose last read FAILED the quality gate: {len(failed)}"
                    + "".join(f"\n  {r['sitting_date']} version {r['version']}: "
                              f"{'; '.join((r['gate'] or {}).get('reasons', []))}" for r in failed))
-    hourly = [r for r in rows if not r["full_day"] and r["state"] not in ("rejected",)]
+    hourly = [r for r in rows if not r["full_day"] and r["state"] not in ("rejected", "replaced")]
     if hourly:
         out.append("days read from hourly PDFs, with no Full Day PDF yet: "
                    + ", ".join(f"{r['sitting_date']} ({r['n_files']} files)" for r in hourly))
     processing = [r for r in rows if r["state"] == "processing"]
     if processing:
         out.append("days whose paid stages are not done: " + ", ".join(str(r["sitting_date"]) for r in processing))
+    if corrected_lines:
+        swap = "auto" if cfg.corrected_swap else "off, swap by hand: python -m torko.ingest.pdf.corrected --date DD/MM/YYYY"
+        out.append(f"corrected text that waits (TORKO_CORRECTED_SWAP {swap}):"
+                   + "".join(f"\n  {line}" for line in corrected_lines))
     if errors:
         out.append("ERRORS of the last PDF fetch:" + "".join(f"\n  {e}" for e in errors))
     if tokens is not None:
@@ -76,7 +82,8 @@ def main() -> None:
             return
         rows = latest_rows(conn)
         tokens = provisional_tokens(conn) if rows else None
-    print("\n".join(report_lines(cfg, rows, tokens, fetch_errors() if cfg.reads_pdf else None)), flush=True)
+    waiting = corrected.status_lines(corrected.read_held(), date.today(), cfg.corrected_wait_days)
+    print("\n".join(report_lines(cfg, rows, tokens, fetch_errors() if cfg.reads_pdf else None, waiting)), flush=True)
 
 
 if __name__ == "__main__":
