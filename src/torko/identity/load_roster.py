@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import time
 
 import requests
 from sqlalchemy import text
@@ -32,10 +33,29 @@ def members_of(payload: dict) -> list[dict]:
     return members
 
 
-def fetch_all_members() -> list[dict]:
-    resp = requests.get(MEMBER_API, params={"size": PAGE_SIZE, "page": 1}, timeout=60)
-    resp.raise_for_status()
-    return members_of(resp.json())
+# The waits before each new try when sansad.in does not answer. Example: on 3 December 2026 the list gave HTTP 500
+# once, and the whole nightly job stopped at its first step.
+RETRY_WAITS = (30, 120, 300)
+
+
+class SourceDown(Exception):
+    """sansad.in did not give the member list after all tries."""
+
+
+def fetch_all_members(waits=None, sleep=time.sleep) -> list[dict]:
+    waits = RETRY_WAITS if waits is None else waits
+    errors = []
+    for attempt in range(len(waits) + 1):
+        try:
+            resp = requests.get(MEMBER_API, params={"size": PAGE_SIZE, "page": 1}, timeout=60)
+            resp.raise_for_status()
+            return members_of(resp.json())
+        except (requests.RequestException, ValueError) as exc:
+            errors.append(f"{type(exc).__name__}: {exc}")
+            if attempt < len(waits):
+                print(f"member list: {errors[-1]}. Wait {waits[attempt]} s, then try again.", flush=True)
+                sleep(waits[attempt])
+    raise SourceDown("; ".join(errors))
 
 
 def party_id(conn, code: str | None, name: str | None) -> int | None:
@@ -118,7 +138,14 @@ def load(members: list[dict]) -> None:
 
 
 def main() -> None:
-    members = fetch_all_members()
+    # The stored list stays when the source is down. The job then knows no member who is new since the last good run.
+    # A turn of such a member stays unattributed, and the next good run adds the member. An incomplete list still stops
+    # the job (members_of), because that answer is wrong, not missing.
+    try:
+        members = fetch_all_members()
+    except SourceDown as exc:
+        print(f"WARNING: sansad.in did not give the member list ({exc}). The stored member list stays.", flush=True)
+        return
     if not members:
         print("No members returned from the API; aborting.", file=sys.stderr)
         sys.exit(1)
