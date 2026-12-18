@@ -482,7 +482,7 @@ class TestMainCliWiring:
     def test_include_file_without_debates_is_rejected(self, monkeypatch, tmp_path):
         monkeypatch.setattr(
             sys, "argv",
-            ["sample_unverified", "--include-file", "internal_docs/008_UNVERIFIED_SPEAKERS_SAMPLE.md",
+            ["sample_unverified", "--include-file", str(tmp_path / "seed_sample.md"),
              "--out", str(tmp_path / "run.md")],
         )
         with pytest.raises(SystemExit):
@@ -554,3 +554,10 @@ class TestRefsFromFile:
     def test_missing_file_raises(self, tmp_path):
         with pytest.raises(SystemExit):
             sample_unverified.refs_from_file(tmp_path / "nope.md")
+
+
+def test_the_default_run_file_goes_to_the_results_folder_of_the_step():
+    from datetime import datetime
+    from torko.paths import results
+    path = sample_unverified.default_out_path(datetime(2026, 12, 19, 0, 30, 0))
+    assert path == results("sample_unverified") / "20261219_003000_unverified_run.md"

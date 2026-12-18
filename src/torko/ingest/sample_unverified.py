@@ -28,6 +28,7 @@ from torko.ingest import debate_fetch_legacy
 from torko.ingest import legacy_hindi
 from torko.db.db_roster import load_db_roster
 from torko.ingest.debate_fetch import search_page
+from torko.paths import results
 
 DEBATE_PAGE = "https://sansad.in/ls/debates/view-debate"
 
@@ -40,7 +41,8 @@ PRESIDING_RE = re.compile(
     re.IGNORECASE,
 )
 
-DEFAULT_OUT_DIR = Path("internal_docs")
+# The run files go to the results folder of the step, outside git, like the output of every other step.
+DEFAULT_OUT_DIR = results("sample_unverified")
 
 # The API is undocumented, so pace the requests.
 REQUEST_DELAY_S = 0.6
