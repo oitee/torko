@@ -123,11 +123,14 @@ INSERT_DEBATE = text("""
 
 # --- one day -------------------------------------------------------------------------------------------------------
 
-def last_version(conn, term: int, session: int, day: date):
+def last_version(conn, term: int, day: date):
+    """The newest version of the day. The key is the term and the date, not the session: sansad.in can list one day
+    under two session numbers. Example: on 10 December 2026 it listed 3 December under session 9, and on the next
+    night under session 8 again. A key with the session made a second paid read of the same text."""
     return conn.execute(text("""
         SELECT id, version, fingerprint, state, content_sha256 FROM sittings
-        WHERE term = :t AND session = :s AND sitting_date = :d ORDER BY version DESC LIMIT 1"""),
-        {"t": term, "s": session, "d": day}).mappings().first()
+        WHERE term = :t AND sitting_date = :d ORDER BY version DESC LIMIT 1"""),
+        {"t": term, "d": day}).mappings().first()
 
 
 def has_html(conn, day: date) -> bool:
@@ -150,7 +153,7 @@ def fetch_day(engine, term: int, session: int, iso: str, dry_run: bool = False) 
     with engine.connect() as conn:
         if has_html(conn, day):
             return f"{iso}: has HTML debates, not read"
-        prev = last_version(conn, term, session, day)
+        prev = last_version(conn, term, day)
     listed = files.with_sizes(files.file_list(term, session, day.strftime("%d/%m/%Y")))
     if not listed:
         return f"{iso}: no PDF file yet"

@@ -21,9 +21,9 @@ from torko.ingest.pdf import config, fetch_sittings, retire
 def latest_rows(conn) -> list[dict]:
     """The newest version of each day."""
     return [dict(r) for r in conn.execute(text("""
-        SELECT DISTINCT ON (term, session, sitting_date) id, term, session, sitting_date, version, state, full_day,
+        SELECT DISTINCT ON (term, sitting_date) id, term, session, sitting_date, version, state, full_day,
                jsonb_array_length(files) AS n_files, gate
-        FROM sittings ORDER BY term, session, sitting_date, version DESC""")).mappings()]
+        FROM sittings ORDER BY term, sitting_date, version DESC""")).mappings()]
 
 
 def provisional_tokens(conn) -> dict[str, int]:

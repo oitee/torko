@@ -32,9 +32,10 @@ def done_sittings(conn) -> list[int]:
 
 
 def older_versions(conn, sitting_id: int) -> list[int]:
-    """The older versions of the same day that still have debates."""
+    """The older versions of the same day that still have debates. The key is the term and the date, not the session,
+    because sansad.in can list one day under two session numbers (fetch_sittings.last_version)."""
     return list(conn.execute(text("""
-        SELECT o.id FROM sittings o JOIN sittings s ON (o.term, o.session, o.sitting_date) = (s.term, s.session, s.sitting_date)
+        SELECT o.id FROM sittings o JOIN sittings s ON (o.term, o.sitting_date) = (s.term, s.sitting_date)
         WHERE s.id = :i AND o.version < s.version AND o.state IN ('processing', 'awaiting_review', 'published')
         ORDER BY o.id"""), {"i": sitting_id}).scalars())
 

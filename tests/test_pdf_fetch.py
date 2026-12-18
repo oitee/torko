@@ -406,3 +406,27 @@ def test_the_report_names_the_mode_and_the_sittings_that_wait_for_review():
 def test_the_report_in_the_mode_html():
     assert report.report_lines(config.load({}), [], None) == [
         "PDF path: mode html: the daily job reads no PDF", "sittings that wait for your review: 0"]
+
+
+def test_a_day_listed_under_another_session_number_is_the_same_day(conn, sansad):
+    """sansad.in listed 3 December 2026 under session 9 for one night, then under session 8 again. The same text
+    must not give a second version, because each version repeats the paid stages."""
+    engine = OneConnection(conn)
+    fetch_sittings.fetch_day(engine, 18, 98, DAY)
+    sansad["files"] = [{"fileName": "11:00AM to 12:00PM", "fileUrl": "https://x/1"},
+                       {"fileName": "12:00PM to 01:00PM", "fileUrl": "https://x/2"}]   # a new list, the same text
+    sansad["sizes"]["https://x/2"] = 5
+    assert "the text is the same as version 1" in fetch_sittings.fetch_day(engine, 18, 99, DAY)
+    assert versions(conn) == [(1, "processing", 2)]
+
+
+def test_publish_retires_an_older_version_of_the_day_under_another_session_number(conn, sansad):
+    engine = OneConnection(conn)
+    fetch_sittings.fetch_day(engine, 18, 98, DAY)
+    conn.execute(text("UPDATE sittings SET state = 'awaiting_review' WHERE sitting_date = :d"), {"d": DAY})
+    sansad["sizes"]["https://x/1"] = 11
+    sansad["sections"] = [SECTIONS[0]]
+    assert "version 2" in fetch_sittings.fetch_day(engine, 18, 99, DAY)
+    new = conn.execute(text("SELECT id FROM sittings WHERE sitting_date = :d AND version = 2"), {"d": DAY}).scalar()
+    promote.publish(conn, new)
+    assert versions(conn) == [(1, "replaced", 0), (2, "published", 1)]
