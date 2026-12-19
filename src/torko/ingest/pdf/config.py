@@ -10,7 +10,7 @@
                         corrected HTML debates of sansad.in (corrected.py). With off, the daily job only reports the
                         days that are ready. With auto, it makes the swap of each ready day.
     TORKO_CORRECTED_WAIT_DAYS  the days that the list of corrected debates of a day must stay the same before the day
-                        is ready (default 7). sansad.in can publish the debates of one day over several days.
+                        is ready (default 4). sansad.in can publish the debates of one day over several days.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class PdfConfig:
     pdf_from: date | None
     review: bool
     corrected_swap: bool = False
-    corrected_wait_days: int = 7
+    corrected_wait_days: int = 4
 
     @property
     def reads_pdf(self) -> bool:
@@ -61,7 +61,7 @@ def load(env: dict | None = None) -> PdfConfig:
     swap = (env.get("TORKO_CORRECTED_SWAP") or "off").strip().lower()
     if swap not in ("off", "auto"):
         raise ConfigError(f"TORKO_CORRECTED_SWAP must be off or auto, not {swap!r}")
-    raw_wait = (env.get("TORKO_CORRECTED_WAIT_DAYS") or "7").strip()
+    raw_wait = (env.get("TORKO_CORRECTED_WAIT_DAYS") or "4").strip()
     if not raw_wait.isdigit() or int(raw_wait) < 1:
         raise ConfigError(f"TORKO_CORRECTED_WAIT_DAYS must be a whole number of 1 or more, not {raw_wait!r}")
     return PdfConfig(source=source, pdf_from=pdf_from, review=review == "on",

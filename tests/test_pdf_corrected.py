@@ -61,9 +61,9 @@ def test_the_file_is_written_and_read_again(tmp_path):
 
 # --- the settings ---------------------------------------------------------------------------------------------------
 
-def test_the_swap_is_off_by_default_and_waits_7_days():
+def test_the_swap_is_off_by_default_and_waits_4_days():
     cfg = config.load({})
-    assert (cfg.corrected_swap, cfg.corrected_wait_days) == (False, 7)
+    assert (cfg.corrected_swap, cfg.corrected_wait_days) == (False, 4)
     cfg = config.load({"TORKO_CORRECTED_SWAP": "auto", "TORKO_CORRECTED_WAIT_DAYS": "3"})
     assert (cfg.corrected_swap, cfg.corrected_wait_days) == (True, 3)
 
