@@ -303,3 +303,7 @@ cd web && npm test
 ```
 
 There are 1,063 Python tests and 256 site tests.
+
+## Licence
+
+The [MIT licence](LICENSE) covers the source code only. It does not cover the files in `data/` and `evals/`, or the data on [torko.in](https://torko.in). Some of this data comes from other sources. The debate text and the member records come from sansad.in.

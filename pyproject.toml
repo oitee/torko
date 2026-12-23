@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "torko"
 version = "0.1.0"
 description = "Lok Sabha debate explorer: who spoke, what about, and where they stood."
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "beautifulsoup4==4.15.0",
     "Flask==3.1.3",
