@@ -1,5 +1,9 @@
 # Torko
 
+India's parliament publishes its debates, but the published data cannot answer simple questions such as "what has this member said about water?". Speaker IDs appear only on a member's first turn, and one ID can name two different ministers. Participant lists miss speakers, and Hindi text from before about 2009 is unreadable.
+
+[Torko](https://torko.in) fixes these problems for 26 years of Lok Sabha debates. Journalists, researchers and citizens can search what was said, who said it, and how each member spoke on each bill. Torko links every speech to its official source, and it publishes its error rates on the [Method page](https://torko.in/method).
+
 Torko reads more than 66,000 Lok Sabha debates, from October 1999 to the present day. A daily job adds the new debates. Torko finds which member of parliament spoke each turn, and it gives each speech its own subject tags. More than 2,100 members of the roster have at least one attributed turn.
 
 You can search the debates, open a member and read every speech by that member, and open a subject to see who spoke about it and when.
