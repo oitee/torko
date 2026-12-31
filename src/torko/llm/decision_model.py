@@ -5,6 +5,8 @@ import time
 
 import requests
 
+from torko.llm import usage
+
 MODEL = "jev-1.13.0"
 API_URL = "https://api.typesafe.ai/v1/systemone"
 
@@ -67,6 +69,7 @@ def decide(state: str, questions: dict[str, dict], key: str, model: str = MODEL,
         if resp.status_code != 200:
             raise DecisionError(f"HTTP {resp.status_code}: {resp.text[:300]}")
         data = resp.json()
+        usage.record(model, "standard", None, {"input": (data.get("usage") or {}).get("input_tokens")})
         missing = set(questions) - set(data.get("answers") or {})
         if missing:
             raise DecisionError(f"no answer for {len(missing)} questions, for example {sorted(missing)[:3]}")

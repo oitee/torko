@@ -96,3 +96,16 @@ def test_the_pending_labels_are_the_unnamed_labels_of_the_pending_debates(conn):
         SELECT DISTINCT d.loksabha AS term, t.speaker_label AS label FROM turns t JOIN debates d ON d.id = t.debate_id
         WHERE d.id = :d AND t.person_id IS NULL AND t.role_id IS NULL AND t.speaker_label IS NOT NULL"""), {"d": debate})}
     assert expected and pending_labels(conn) == expected
+
+
+def test_the_run_report_keeps_the_tokens_of_each_step(conn, monkeypatch, tmp_path):
+    from torko.llm import usage
+    monkeypatch.setenv("TORKO_LLM_USAGE_FILE", str(tmp_path / "usage.jsonl"))
+    run = status.start_run(conn)
+    usage.record("model-a", "flex", "flex", {"input": 10, "output": 2, "thinking": None})
+    usage.record("model-a", "flex", "flex", {"input": 5, "output": 1, "thinking": 4})
+    status.finish_run(conn, run, "done")
+    report = conn.execute(text("SELECT report FROM update_runs WHERE id = :r"), {"r": run}).scalar()
+    [row] = report["tokens"]
+    assert (row["model"], row["answered"], row["calls"], row["input"], row["output"], row["thinking"]) == (
+        "model-a", "flex", 2, 15, 3, 4)

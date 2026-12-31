@@ -28,6 +28,7 @@ import json
 from sqlalchemy import text
 
 from torko.db.engine import get_engine
+from torko.llm import usage
 
 STAGES = ("fetched", "parsed", "named", "summarised", "tagged", "bills", "stances", "published")
 REVIEW = "needs review"
@@ -66,7 +67,7 @@ def counts(conn) -> dict[str, int]:
 
 def finish_run(conn, run_id: int, status: str) -> None:
     conn.execute(text("UPDATE update_runs SET status = :s, finished_at = now(), report = CAST(:r AS jsonb) WHERE id = :id"),
-                 {"s": status, "r": json.dumps({"stages": counts(conn)}), "id": run_id})
+                 {"s": status, "r": json.dumps({"stages": counts(conn), "tokens": usage.totals()}), "id": run_id})
 
 
 def register_new(conn, run_id: int) -> int:
@@ -126,6 +127,7 @@ def main() -> None:
 
     with get_engine().begin() as conn:
         if args.cmd == "start":
+            usage.clear()
             print(f"run {start_run(conn)} started", flush=True)
             return
         if args.cmd == "show":
@@ -150,6 +152,9 @@ def main() -> None:
         elif args.cmd == "finish":
             finish_run(conn, run, args.status)
             print(f"run {run}: {args.status}. Stages: {counts(conn)}", flush=True)
+            rows = usage.totals()
+            print("\n".join(["tokens of the model calls of this run:", *usage.lines(rows)]) if rows
+                  else "no model call in this run", flush=True)
 
 
 if __name__ == "__main__":

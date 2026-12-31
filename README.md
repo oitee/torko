@@ -196,7 +196,7 @@ python -u -m torko.ingest.populate_speeches
 3. The third script reads the stored HTML and writes the speaking turns.
 4. The fourth script groups the turns into speeches.
 
-The tag steps are in `src/torko/enrich/`. Each step needs an LLM key in `.env`. Each step has a page in `docs/steps/` with its commands. `make help` lists the run targets. `make daily` runs the daily update on the new debates: it fetches them, and it takes each new debate through each step in order. Each paid step stops before its first call when its token estimate is above its limit in `config/token_limits.toml`.
+The tag steps are in `src/torko/enrich/`. Each step needs an LLM key in `.env`. Each step has a page in `docs/steps/` with its commands. `make help` lists the run targets. `make daily` runs the daily update on the new debates: it fetches them, and it takes each new debate through each step in order. Each paid step stops before its first call when its token estimate is above its limit in `config/token_limits.toml`. The LLM calls of `make daily` use the `flex` tier of the provider: half the price, and slower answers. A step that gets no `flex` answer for 30 minutes pays the standard price. The end of each run prints the tokens of each step and price tier.
 
 ### 3. Start the site
 

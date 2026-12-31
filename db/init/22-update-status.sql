@@ -3,7 +3,7 @@
 --
 -- update_runs: one row for each start of the job. src/torko/jobs/status.py writes it.
 --   status    running while the job works, then done or failed. A new start marks an old running row as failed.
---   report    the count of debates at each stage when the run ended.
+--   report    the count of debates at each stage when the run ended, and the tokens of each step, model and price tier.
 --
 -- debate_update_status: one row for each debate that arrived after the first run of the job started.
 -- A debate from before the job has no row, so no step of the job selects it.

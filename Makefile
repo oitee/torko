@@ -11,6 +11,13 @@ RUN = set -a; . ./.env; set +a; $(PY) -m
 TERM_NOW ?= 18
 export TORKO_TOKEN_SCALE
 
+# The LLM calls of the daily job use the tier `flex`: half the price, and 1 to 15 minutes for each call. A step
+# that gets no flex answer for 30 minutes goes to the standard price (src/torko/llm/client.py). To pay the standard price for each call,
+# set TORKO_LLM_TIER=standard in .env. The slow answers are the reason for the higher --workers of the LLM steps.
+export TORKO_LLM_TIER ?= flex
+# The tokens of each model call of the run. `status finish` prints the sums and stores them with the run.
+export TORKO_LLM_USAGE_FILE = $(CURDIR)/var/runs/daily/llm_usage.jsonl
+
 .PHONY: help install test serve daily daily-locked daily-steps members fetch parse named summarised tagged bills stances provisional published \
         status rebuild-empty-db
 
@@ -76,7 +83,7 @@ named:  ## stage `named`: ask the decision model about the new unnamed labels
 # Speeches of 4,800 words or more go to the stronger model. The check of the stage holds a debate until
 # each speech of 50 or more words has a summary.
 summarised:  ## stage `summarised`: the summary and the names of each new speech, and the summary vectors
-	$(RUN) torko.enrich.summaries.extract_entities --pending --min-words 50 --max-words 4799
+	$(RUN) torko.enrich.summaries.extract_entities --pending --min-words 50 --max-words 4799 --workers 16
 	$(RUN) torko.enrich.summaries.extract_entities --pending --min-words 4800 --max-words 1000000 --model gemini-3.8-flash
 	$(RUN) torko.enrich.summaries.embed_summaries --pending
 	$(RUN) torko.jobs.status advance summarised
@@ -91,9 +98,9 @@ tagged:  ## stage `tagged`: candidate tags, the relevance check, and the links o
 # list of sansad.in. A failed load keeps the old list and does not stop the job.
 bills:  ## stage `bills`: the bills of each new bill debate, the check, the merges, and the joined summaries
 	$(RUN) torko.enrich.bills.load_bill_list
-	$(RUN) torko.enrich.bills.extract_bills --pending
+	$(RUN) torko.enrich.bills.extract_bills --pending --workers 8
 	$(RUN) torko.enrich.bills.judge_bills --pending
-	$(RUN) torko.enrich.bills.pick_bills --pending
+	$(RUN) torko.enrich.bills.pick_bills --pending --workers 8
 	$(RUN) torko.enrich.bills.merge_bills --judge
 	$(RUN) torko.enrich.bills.merge_bills --apply
 	$(RUN) torko.enrich.bills.merge_bills --summaries
@@ -102,7 +109,7 @@ bills:  ## stage `bills`: the bills of each new bill debate, the check, the merg
 
 stances:  ## stage `stances`: the stance and the points of each new speech, and the reasons on the bill pages
 	$(RUN) torko.enrich.stance.judge_stances --pending
-	$(RUN) torko.enrich.arguments.extract_arguments --pending
+	$(RUN) torko.enrich.arguments.extract_arguments --pending --workers 16
 	$(RUN) torko.enrich.arguments.embed_arguments
 	$(RUN) torko.enrich.arguments.group_arguments --changed
 	$(RUN) torko.jobs.status advance stances
